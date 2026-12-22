@@ -87,7 +87,7 @@ dialog{width:min(480px,calc(100% - 24px));margin:auto;border:1px solid var(--lin
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog form{display:flex;flex-direction:column;gap:10px}
 dialog label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:3px;min-width:0}
-dialog input,dialog textarea,dialog select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--ink);width:100%;min-width:0}
+dialog input,dialog textarea,dialog select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--ink);width:100%;min-width:0;font-size:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .swatches{display:flex;gap:8px}
 .swatches button{width:36px;height:36px;border-radius:50%;border:1px solid var(--muted)}
@@ -116,9 +116,8 @@ dialog input,dialog textarea,dialog select{background:var(--bg);border:1px solid
     <nav id="nav"></nav>
   </footer>
 </div>
-<dialog id="dlg">
+<dialog id="dlg" tabindex="-1" autofocus>
   <form id="edit">
-    <label>Tipo<select id="f-type"><option value="task">Tarea</option><option value="event">Evento</option><option value="note">Nota</option></select></label>
     <label>Título<input id="f-title"></label>
     <div class="two" id="f-when">
       <label>Fecha<input type="date" id="f-date"></label>
@@ -126,6 +125,7 @@ dialog input,dialog textarea,dialog select{background:var(--bg);border:1px solid
     </div>
     <label id="f-rep-l">Repetir<select id="f-rep"><option value="">No se repite</option><option value="d">Cada día</option><option value="w">Cada semana</option><option value="m">Cada mes</option><option value="y">Cada año</option></select></label>
     <label>Detalles<textarea id="f-body" rows="5"></textarea></label>
+    <label>Tipo<select id="f-type"><option value="task">Tarea</option><option value="event">Evento</option><option value="note">Nota</option></select></label>
     <div id="f-note">
       <div class="swatches" id="f-colors"></div>
       <label style="flex-direction:row;align-items:center;margin-top:8px"><input type="checkbox" id="f-pin" style="width:auto"> Fijar arriba</label>
@@ -357,7 +357,7 @@ function openEdit(id){
   const it=items.get(id);editing=id;color=it.color|0;
   $('f-type').value=it.type;$('f-title').value=it.title;$('f-body').value=it.body||'';
   $('f-date').value=it.date||'';$('f-time').value=it.time||'';$('f-rep').value=it.rep||'';$('f-pin').checked=!!it.pin;
-  $('del').textContent='Borrar';paintColors();fields();$('dlg').showModal();
+  $('del').textContent='Borrar';paintColors();fields();$('dlg').showModal();$('dlg').focus();
 }
 $('edit').oninput=fields;
 $('cancel').onclick=()=>$('dlg').close();
