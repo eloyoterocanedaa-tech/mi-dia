@@ -190,6 +190,8 @@ main{zoom:var(--zoom,1)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 #aj-nobg{color:var(--accent);padding:6px 0;font-size:14px}
 #ajustes .actions{margin-top:14px}
+.day.finde:not(.sel){background:color-mix(in srgb,var(--ink) 11%,transparent)}
+.grid>span:nth-child(6),.grid>span:nth-child(7){color:var(--ink);font-weight:700}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700&display=swap">
 </head>
@@ -579,7 +581,7 @@ function monthGrid(cur,day){
   const g=el('div','grid');['L','M','X','J','V','S','D'].forEach(d=>g.append(el('span','',d)));
   const first=new Date(cur.getFullYear(),cur.getMonth(),1);
   for(let i=0;i<(first.getDay()+6)%7;i++)g.append(el('span'));
-  for(let d=first;d.getMonth()===first.getMonth();d=addDays(d,1))g.append(day(iso(d),d.getDate()));
+  for(let d=first;d.getMonth()===first.getMonth();d=addDays(d,1)){const b=day(iso(d),d.getDate());if(d.getDay()%6===0)b.classList.add('finde');g.append(b)}
   return g;
 }
 let jumpOpen=false;
