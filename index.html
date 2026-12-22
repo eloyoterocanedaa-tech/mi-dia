@@ -159,6 +159,16 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
 .cat button{color:var(--warn);width:40px;height:40px;flex:none}
 #cat-add{color:var(--accent);padding:10px 0}
 .volver{display:block;margin:12px auto 0;background:var(--accent);color:var(--on-accent);border-radius:22px;padding:10px 22px;font-weight:700;min-height:44px}
+.cal-head .mes{width:auto;flex:1;font:700 19px var(--display);color:var(--ink)}
+.cal-head .mes::after{content:" ▾";font-size:13px;color:var(--accent)}
+.jump{display:flex;gap:8px;justify-content:center;background:var(--surface);padding:4px 8px 10px}
+.jump select{font-size:16px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+#pick h3{font:700 19px var(--display);margin-bottom:8px}
+#pick{padding:16px 10px}
+#pick .grid{box-shadow:none;grid-template-columns:repeat(7,minmax(0,1fr));padding:4px 0}
+#pick .day{width:100%;max-width:44px}
+#pick .actions{margin-top:10px}
+#f-pick{align-self:flex-start;color:var(--accent);padding:6px 0;text-align:left}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700&display=swap">
 </head>
@@ -184,7 +194,8 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
       <label>Fecha<input type="date" id="f-date"></label>
       <label>Hora<input type="time" id="f-time"></label>
     </div>
-    <label id="f-rep-l">Repetir<select id="f-rep"><option value="">No se repite</option><option value="d">Cada día</option><option value="w">Cada semana</option><option value="m">Cada mes</option><option value="y">Cada año</option></select></label>
+    <label id="f-rep-l">Repetir<select id="f-rep"><option value="">No se repite</option><option value="d">Cada día</option><option value="w">Cada semana</option><option value="m">Cada mes</option><option value="y">Cada año</option><option value="x">Escoger días…</option></select></label>
+    <button type="button" id="f-pick" hidden></button>
     <label>Detalles<textarea id="f-body" rows="5"></textarea></label>
     <label>Tipo<select id="f-type"><option value="task">Tarea</option><option value="event">Evento</option><option value="note">Nota</option></select></label>
     <label id="f-cat-l">Color en el calendario<select id="f-cat"></select></label>
@@ -204,6 +215,11 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
   <p>Si el título contiene el nombre de un tipo (por ejemplo «pádel»), coge su color.</p>
   <div id="cats"></div>
   <div class="actions"><button type="button" id="cat-add">+ Añadir tipo</button><button type="button" class="primary" id="cat-ok">Listo</button></div>
+</dialog>
+<dialog id="pick" tabindex="-1" autofocus aria-labelledby="pick-t">
+  <h3 id="pick-t">Escoge los días</h3>
+  <div id="pick-cal"></div>
+  <div class="actions"><button type="button" id="pick-no" style="padding:10px">Cancelar</button><button type="button" class="primary" id="pick-ok">Listo</button></div>
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -271,6 +287,7 @@ const catOf=it=>cats.find(c=>c.id===it.cat)||named(it.title)||cats.find(c=>c.id=
 
 /* ¿Cae este elemento en ese día? */
 function occurs(it,day){
+  if(it.rep==='x')return it.type!=='note'&&(it.days||[]).includes(day);
   if(!it.date||it.type==='note'||day<it.date)return false;
   if(it.date===day)return true;
   const a=parseISO(it.date),b=parseISO(day);
@@ -310,6 +327,8 @@ function toggle(id,day){
   save(id,it);
 }
 function row(id,it,day,showDate){
+  const shown=it.rep==='x'&&it.days?.length?(it.days.find(d=>d>=day)||it.days[it.days.length-1]):'';
+  if(shown)day=shown;
   const done=it.type==='task'&&isDone(it,day);
   const r=el('div','row'+(done?' done':''));
   if(it.type==='task'){
@@ -318,7 +337,7 @@ function row(id,it,day,showDate){
   }else r.append(el('span','time',it.time||'Día'));
   const o=btn('open',it.title,()=>openEdit(id));
   const tag=el('i','tag');tag.style.background=catOf(it).color;o.prepend(tag);
-  const info=[showDate&&it.date?fmt(it.date,{weekday:'short',day:'numeric',month:'short'}):'',it.type==='task'?it.time:'',it.rep?'se repite':''].filter(Boolean).join(' · ');
+  const info=[showDate&&it.date?fmt(shown||it.date,{weekday:'short',day:'numeric',month:'short'}):'',it.type==='task'?it.time:'',it.rep?'se repite':''].filter(Boolean).join(' · ');
   if(info)o.append(el('small','',info));
   r.append(o);return r;
 }
@@ -333,6 +352,33 @@ function section(title,rows,cls,empty){
 const byTime=([,a],[,b])=>(a.date||'9').localeCompare(b.date||'9')||(a.time||'99').localeCompare(b.time||'99');
 const onDay=day=>[...items].filter(([,i])=>occurs(i,day)).sort(byTime).map(([id,i])=>row(id,i,day));
 
+/* Cabecera del mes: al tocar el nombre se eligen mes y año a mano */
+function monthHead(cur,set,open,flip){
+  const f=document.createDocumentFragment(),h=el('div','cal-head');
+  const p=btn('','‹',()=>set(new Date(cur.getFullYear(),cur.getMonth()-1,1))),n=btn('','›',()=>set(new Date(cur.getFullYear(),cur.getMonth()+1,1)));
+  p.setAttribute('aria-label','Mes anterior');n.setAttribute('aria-label','Mes siguiente');
+  const t=btn('mes',cap(cur.toLocaleDateString('es-ES',{month:'long',year:'numeric'})),flip);t.setAttribute('aria-expanded',open);
+  h.append(p,t,n);f.append(h);
+  if(open){
+    const j=el('div','jump'),ms=el('select'),ys=el('select'),now=new Date().getFullYear();
+    ms.setAttribute('aria-label','Mes');ys.setAttribute('aria-label','Año');
+    MESES.forEach((m,i)=>ms.add(new Option(cap(m),i)));
+    for(let y=Math.min(now-10,cur.getFullYear());y<=Math.max(now+20,cur.getFullYear());y++)ys.add(new Option(y,y));
+    ms.value=cur.getMonth();ys.value=cur.getFullYear();
+    ms.onchange=ys.onchange=()=>set(new Date(+ys.value,+ms.value,1));
+    j.append(ms,ys);f.append(j);
+  }
+  return f;
+}
+function monthGrid(cur,day){
+  const g=el('div','grid');['L','M','X','J','V','S','D'].forEach(d=>g.append(el('span','',d)));
+  const first=new Date(cur.getFullYear(),cur.getMonth(),1);
+  for(let i=0;i<(first.getDay()+6)%7;i++)g.append(el('span'));
+  for(let d=first;d.getMonth()===first.getMonth();d=addDays(d,1))g.append(day(iso(d),d.getDate()));
+  return g;
+}
+let jumpOpen=false;
+
 const VIEWS={
   hoy(m){
     const today=iso(new Date()),tom=iso(addDays(new Date(),1));
@@ -342,23 +388,17 @@ const VIEWS={
     m.append(section('Mañana',onDay(tom)));
   },
   cal(m){
-    const h=el('div','cal-head'),move=n=>()=>{month=new Date(month.getFullYear(),month.getMonth()+n,1);render()};
-    const p=btn('','‹',move(-1)),n=btn('','›',move(1));
-    p.setAttribute('aria-label','Mes anterior');n.setAttribute('aria-label','Mes siguiente');
-    h.append(p,el('strong','',cap(month.toLocaleDateString('es-ES',{month:'long',year:'numeric'}))),n);
-    const g=el('div','grid');['L','M','X','J','V','S','D'].forEach(d=>g.append(el('span','',d)));
-    const first=new Date(month.getFullYear(),month.getMonth(),1);
-    for(let i=0;i<(first.getDay()+6)%7;i++)g.append(el('span'));
-    for(let d=first;d.getMonth()===first.getMonth();d=addDays(d,1)){
-      const s=iso(d),b=btn('day'+(s===iso(new Date())?' today':'')+(s===sel?' sel':''),d.getDate(),()=>{sel=s;render()});
+    const head=monthHead(month,d=>{month=d;render()},jumpOpen,()=>{jumpOpen=!jumpOpen;render()});
+    const g=monthGrid(month,(s,num)=>{
+      const b=btn('day'+(s===iso(new Date())?' today':'')+(s===sel?' sel':''),num,()=>{sel=s;render()});
       const found=[...new Set([...items.values()].filter(i=>occurs(i,s)).map(catOf))];
       if(found.length){const dots=el('span','dots');for(const c of found.slice(0,4)){const x=el('i');x.style.background=c.color;dots.append(x)}b.append(dots)}
-      g.append(b);
-    }
-    m.append(h,g);
+      return b;
+    });
+    m.append(head,g);
     const now=new Date();
     if(sel!==iso(now)||month.getMonth()!==now.getMonth()||month.getFullYear()!==now.getFullYear())
-      m.append(btn('volver','Volver a hoy',()=>{sel=iso(new Date());month=new Date();$('main').scrollTop=0;render()}));
+      m.append(btn('volver','Volver a hoy',()=>{sel=iso(new Date());month=new Date();jumpOpen=false;$('main').scrollTop=0;render()}));
     m.append(section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
   },
   notas(m){
@@ -405,7 +445,7 @@ for(const[k,v]of Object.entries(TABS)){const b=btn('',v,()=>go(k));b.dataset.t=k
 
 /* Deslizar de lado cambia de apartado */
 let touch=null;
-$('main').addEventListener('touchstart',e=>{touch=e.touches.length===1&&!e.target.closest('input')?e.touches[0]:null},{passive:true});
+$('main').addEventListener('touchstart',e=>{touch=e.touches.length===1&&!e.target.closest('input,select')?e.touches[0]:null},{passive:true});
 $('main').addEventListener('touchend',e=>{
   if(!touch)return;
   const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;touch=null;
@@ -451,7 +491,11 @@ function fields(){
   $('f-when').hidden=$('f-rep-l').hidden=$('f-cat-l').hidden=t==='note';
   if(tab!=='cal')$('f-cat-l').hidden=true;
   $('f-note').hidden=t!=='note';
-  $('gcal').hidden=t==='note'||!d;
+  const custom=t!=='note'&&$('f-rep').value==='x';
+  $('f-date').closest('label').hidden=custom;
+  $('f-pick').hidden=!custom;
+  $('f-pick').textContent=pickDays.length===1?'1 día escogido · cambiar':pickDays.length+' días escogidos · cambiar';
+  $('gcal').hidden=t==='note'||!d||$('f-rep').value==='x';
   if(d){
     const s=d.replace(/-/g,'');let dates=s+'/'+iso(addDays(parseISO(d),1)).replace(/-/g,'');
     if(h){const a=new Date(d+'T'+h),b=new Date(+a+36e5),f=x=>iso(x).replace(/-/g,'')+'T'+pad(x.getHours())+pad(x.getMinutes())+'00';dates=f(a)+'/'+f(b)}
@@ -465,9 +509,36 @@ function openEdit(id){
   $('f-date').value=it.date||'';$('f-time').value=it.time||'';$('f-rep').value=it.rep||'';$('f-pin').checked=!!it.pin;
   $('f-cat').replaceChildren(new Option('Automático',''),...cats.map(c=>new Option(c.name,c.id)));
   $('f-cat').value=cats.some(c=>c.id===it.cat)?it.cat:'';
+  pickDays=[...(it.days||[])];lastRep=$('f-rep').value;
   $('del').textContent='Borrar';paintColors();fields();$('dlg').showModal();$('dlg').focus();
 }
 $('edit').oninput=fields;
+
+/* Escoger días sueltos en un calendario */
+let pickDays=[],draftDays=new Set(),pickMonth=new Date(),pickOpen=false,lastRep='';
+function paintPick(){
+  $('pick-cal').replaceChildren(
+    monthHead(pickMonth,d=>{pickMonth=d;paintPick()},pickOpen,()=>{pickOpen=!pickOpen;paintPick()}),
+    monthGrid(pickMonth,(s,num)=>{
+      const b=btn('day'+(s===iso(new Date())?' today':'')+(draftDays.has(s)?' sel':''),num,()=>{draftDays.has(s)?draftDays.delete(s):draftDays.add(s);paintPick()});
+      b.setAttribute('aria-pressed',draftDays.has(s));return b;
+    }));
+}
+function openPick(){
+  draftDays=new Set(pickDays.length?pickDays:[$('f-date').value].filter(Boolean));
+  pickMonth=parseISO([...draftDays].sort()[0]||iso(new Date()));pickOpen=false;
+  paintPick();$('pick').showModal();$('pick').focus();
+}
+function closePick(){
+  $('pick').close();
+  if(!pickDays.length)$('f-rep').value=lastRep==='x'?'':lastRep;
+  lastRep=$('f-rep').value;fields();
+}
+$('f-rep').onchange=()=>{if($('f-rep').value==='x')openPick();else lastRep=$('f-rep').value};
+$('f-pick').onclick=openPick;
+$('pick-ok').onclick=()=>{pickDays=[...draftDays].sort();closePick()};
+$('pick-no').onclick=closePick;
+$('pick').oncancel=e=>{e.preventDefault();closePick()};
 $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{
   if($('del').textContent==='Borrar'){$('del').textContent='Toca otra vez para borrar';return}
@@ -476,10 +547,12 @@ $('del').onclick=()=>{
 $('edit').onsubmit=e=>{
   e.preventDefault();
   const type=$('f-type').value,note=type==='note';
-  let date=note?'':$('f-date').value;
+  let date=note?'':$('f-date').value,repeat=note?'':$('f-rep').value;
+  const days=repeat==='x'?pickDays:[];
+  if(repeat==='x'){if(days.length)date=days[0];else repeat=''}
   if(type==='event'&&!date)date=iso(new Date());
   $('dlg').close();
-  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:note?'':$('f-rep').value,cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
+  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:repeat,days,cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
 };
 
 /* Menú de colores */
