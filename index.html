@@ -158,6 +158,7 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
 .cat input[type=text]{padding:10px}
 .cat button{color:var(--warn);width:40px;height:40px;flex:none}
 #cat-add{color:var(--accent);padding:10px 0}
+.volver{display:block;margin:12px auto 0;background:var(--accent);color:var(--on-accent);border-radius:22px;padding:10px 22px;font-weight:700;min-height:44px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700&display=swap">
 </head>
@@ -354,7 +355,11 @@ const VIEWS={
       if(found.length){const dots=el('span','dots');for(const c of found.slice(0,4)){const x=el('i');x.style.background=c.color;dots.append(x)}b.append(dots)}
       g.append(b);
     }
-    m.append(h,g,section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
+    m.append(h,g);
+    const now=new Date();
+    if(sel!==iso(now)||month.getMonth()!==now.getMonth()||month.getFullYear()!==now.getFullYear())
+      m.append(btn('volver','Volver a hoy',()=>{sel=iso(new Date());month=new Date();$('main').scrollTop=0;render()}));
+    m.append(section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
   },
   notas(m){
     const s=el('input');s.id='buscar';s.type='search';s.placeholder='Buscar en las notas';s.value=q;s.setAttribute('aria-label',s.placeholder);
