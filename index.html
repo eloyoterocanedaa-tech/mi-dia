@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mi día</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="logo-192.png">
+<link rel="apple-touch-icon" href="logo-180.png">
 <meta name="theme-color" content="#f2f5f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1514" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -438,9 +438,13 @@ $('edit').onsubmit=e=>{
 };
 
 /* Copia de seguridad */
-$('exp').onclick=()=>{
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify([...items])],{type:'application/json'}));
-  a.download='mi-dia-'+iso(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+$('exp').onclick=async()=>{
+  const name='mi-dia-'+iso(new Date())+'.json',file=new File([JSON.stringify([...items])],name,{type:'application/json'});
+  /* En el iPhone, el menú de compartir permite «Guardar en Archivos» */
+  if(navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 $('imp').onchange=async()=>{
   const f=$('imp').files[0];if(!f)return;

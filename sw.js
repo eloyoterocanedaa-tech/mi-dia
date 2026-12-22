@@ -1,5 +1,5 @@
-const C='mi-dia-v1';
-const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='mi-dia-v2';
+const FILES=['./','index.html','manifest.webmanifest','logo-192.png','logo-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 // Primero la red para recibir mejoras; sin conexión, la copia guardada
