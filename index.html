@@ -694,8 +694,14 @@ function preview(){
   const active=kind||(tab==='notas'?'note':'todos');
   [...$('kinds').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===active));
 }
-for(const[k,v]of[['todos','Todos'],['hoy','Hoy'],['cal','Calendario'],['note','Notas'],['tar','Tareas']]){const b=btn('chip',v,()=>{kind=k;preview()});
-  b.onmousedown=e=>e.preventDefault(); /* así el teclado no se cierra */b.dataset.k=k;$('kinds').append(b)}
+for(const[k,v]of[['todos','Todos'],['hoy','Hoy'],['cal','Calendario'],['note','Notas'],['tar','Tareas']]){const pick=()=>{kind=k;preview()},b=btn('chip',v,pick);
+  /* En el iPhone hay que anular el toque y elegir aquí, o el teclado se cierra */
+  b.addEventListener('touchend',e=>{e.preventDefault();pick()},{passive:false});b.dataset.k=k;$('kinds').append(b)}
+/* Tocar la zona de las opciones tampoco quita el foco del texto */
+for(const id of['kinds','preview']){
+  $(id).addEventListener('mousedown',e=>e.preventDefault());
+  $(id).addEventListener('touchend',e=>e.preventDefault(),{passive:false});
+}
 function grow(){const t=$('quick');t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}
 $('quick').oninput=()=>{if(!$('quick').value)kind='';grow();preview()};
 $('add').onsubmit=e=>{
