@@ -327,7 +327,7 @@ function parse(text,now=new Date()){
     if(m[3]===' y media')mi=30;else if(m[3]===' y cuarto')mi=15;else if(m[3]){h-=1;mi=45}
     time=hhmm(h,mi);
   }
-  else if((m=take('\\b(\\d{1,2})[:h.](\\d{2})\\b ?h?')))time=hhmm(m[1],m[2]);
+  else if((m=take('\\b(\\d{1,2})'+(new RegExp('\\b(?:'+MES+')\\b').test(f)?'[:h]':'[:h.]')+'(\\d{2})\\b ?h?')))time=hhmm(m[1],m[2]);
   else if((m=take('\\b(\\d{1,2}) ?(?:h|horas)\\b')))time=hhmm(m[1],0);
   else if(take('\\b(?:a(?:l)? )?medio ?dia\\b'))time='14:00';
 
@@ -344,15 +344,15 @@ function parse(text,now=new Date()){
   /* Fechas con mes o con barra: una, varias sueltas o tramos */
   const valid=(y,mo,d)=>{const x=new Date(y,mo,d);return x.getDate()===d&&x.getMonth()===((mo%12)+12)%12?x:null};
   f=f.replace(new RegExp('\\b(?:'+SEM+')(?=,? \\d{1,2}(?:\\b|[^\\d:h]))','g'),x=>' '.repeat(x.length));
-  const tok='(?:\\d{1,4}(?:[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?)?(?!\\d)|(?<![a-z])(?:'+MES+')(?![a-z])|\\b(?:del|de|desde|hasta|al|a|el|los|las|dias?|y|e|en|entre|mes)\\b|[\\s,;:.\\-\u2013])';
+  const tok='(?:\\d{1,4}(?:[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?)?(?!\\d)|(?<![a-z])(?:'+MES+')(?![a-z])|\\b(?:del|de|desde|hasta|al|a|el|los|las|dias?|y|e|en|entre|mes|meses)\\b|[\\s,;:.\\-\u2013])';
   for(const c of [...f.matchAll(new RegExp('(?:'+tok+')+','g'))]){
     let s=c[0];
     const slash=/\d{1,2}\/\d{1,2}/.test(s),hasMonth=new RegExp('(?<![a-z])(?:'+MES+')(?![a-z])').test(s);
     if(!/\d/.test(s)||!(slash||hasMonth))continue;
     const lead=s.match(/^(?:[\s,;:.\-]|(?:a|y|e|en|de)\b)*/)[0].length;
     s=s.slice(lead).replace(/[\s,;:.\-]+$/,'');
-    const parts=s.match(new RegExp('\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}/\\d{1,2}|\\d+|'+MES+'|hasta|al|entre|a|-|\u2013|de|del','g'))||[];
-    const postfix=new RegExp('\\d (?:de |del )(?:mes de )?(?:'+MES+')(?![a-z])').test(s);
+    const parts=s.match(new RegExp('\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|\\d{1,2}-\\d{1,2}-\\d{4}|\\d+|(?<![a-z])(?:'+MES+'|hasta|al|entre|a|del|de)(?![a-z])|-|\u2013','g'))||[];
+    const postfix=new RegExp('\\d (?:de |del )(?:mes de )?(?:'+MES+')(?![a-z])').test(s)||/^\d/.test(s);
     const found=[];let month=null,year=null,queue=[],loose=[],last=0,range=false,prev=null;
     const push=(d,mo,isRange,y)=>{
       let x=valid(y??year??today.getFullYear(),mo,d);if(!x)return;
@@ -366,11 +366,11 @@ function parse(text,now=new Date()){
     const flush=()=>{for(const[d,r]of loose)if(month!==null)push(d,month,r);loose=[]};
     parts.forEach((k,i)=>{
       if(/^\d{4}$/.test(k)){if(+k>=2000&&+k<2100)year=+k;return}
-      if(/[/.]|\d-\d/.test(k)){const[d,mo,y]=k.split(/[/.-]/).map(Number);if(mo>=1&&mo<=12)push(d,mo-1,range,y?(y<100?2000+y:y):null);range=false;return}
+      if(/\/|\d-\d/.test(k)){const[d,mo,y]=k.split(/[/-]/).map(Number);if(mo>=1&&mo<=12)push(d,mo-1,range,y?(y<100?2000+y:y):null);range=false;return}
       if(/^\d+$/.test(k)){
         const d=+k;if(d<1||d>31)return;
         if(postfix||month===null){loose.push([d,range]);range=false;return}
-        if(d<=last){month=queue.length?queue.shift():(month+1)%12}
+        if(d<=last){if(queue.length)month=queue.shift();else if(last-d>=15)month=(month+1)%12}
         push(d,month,range);last=d;range=false;return;
       }
       const mo=new RegExp('^(?:'+MES+')$').test(k)?mesN(k):-1;
@@ -423,7 +423,7 @@ function parse(text,now=new Date()){
   if(!date&&!days&&(time||rep))date=today;
 
   /* Lo que queda es el título */
-  const LINK='(?:el|la|los|las|de|del|en|para|a|al|y|e|desde|hasta|dias?|que|viene|son|es|sera)';
+  const LINK='(?:mes|meses|el|la|los|las|de|del|en|para|a|al|y|e|desde|hasta|dias?|que|viene|son|es|sera)';
   let title=t.split('\u0001').map(x=>x.replace(/\s+/g,' ').replace(/^[\s,;:.\-]+|[\s,;:.\-]+$/g,''))
     .map((x,i,a)=>a.length>1?x.replace(new RegExp('(?:(?:^|\\s)'+LINK+')+$','i'),''):x).filter(x=>x&&!new RegExp('^'+LINK+'$','i').test(x)).join(' ');
   title=cap(title.replace(/[\s,;:\-]+$/,''))||(days?'Días marcados':cap(clean));
@@ -447,7 +447,7 @@ function parseAll(text){
   const soloFechas=l=>!flatten(l).replace(new RegExp('\\b(?:'+MES+'|del|al|de|el|los|dias?|hasta|desde|y|a)(?![a-z])','g'),'').replace(/[\d\s,.:;\/\-]/g,'');
   const lines=[];
   for(const l of clean.split(/\n|;/).map(x=>x.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/,'').trim()).filter(Boolean)){
-    if(lines.length&&(soloFechas(l)||/[:,]$/.test(lines[lines.length-1])))lines[lines.length-1]+=' '+l;
+    if(lines.length&&((soloFechas(l)&&(!new RegExp('(?<![a-z])(?:'+MES+')(?![a-z])').test(flatten(l))||/\d|vacacion|libre|turno|guardia|trabaj|festiv|dias/.test(flatten(lines[lines.length-1]))))||/[:,]$/.test(lines[lines.length-1])))lines[lines.length-1]+=' '+l;
     else lines.push(l);
   }
   return lines.map(l=>parse(l));
