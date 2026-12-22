@@ -44,7 +44,7 @@ header{padding:calc(14px + env(safe-area-inset-top)) 16px 8px}
 h1{font:700 28px/1.15 var(--display);text-wrap:balance}
 #sub{color:var(--muted);font-size:14px}
 #aviso{margin-top:6px;color:var(--warn);font-size:13px}
-main{flex:1;overflow-y:auto;padding:4px 16px 24px}
+main{touch-action:pan-y;flex:1;overflow-y:auto;padding:4px 16px 24px}
 h2{font:700 17px var(--display);margin:18px 0 8px}
 h2.late{color:var(--warn)}
 .list{display:flex;flex-direction:column;gap:6px}
@@ -56,7 +56,7 @@ h2.late{color:var(--warn)}
 .done .check i{background:var(--accent)}
 .done .open{text-decoration:line-through;color:var(--muted)}
 .time{width:56px;flex:none;text-align:center;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;font-size:15px}
-.empty{color:var(--muted);padding:10px 0}
+.empty{color:var(--muted);padding:10px 0;column-span:all}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0}
 .cal-head strong{font:700 19px var(--display)}
 .cal-head button{width:44px;height:44px;font-size:24px;color:var(--accent)}
@@ -245,9 +245,9 @@ function row(id,it,day,showDate){
 }
 function section(title,rows,cls,empty){
   const f=document.createDocumentFragment();
-  if(!rows.length&&!empty)return f;
+  if(!rows.length&&empty==null)return f;
   f.append(el('h2',cls,title));
-  if(!rows.length)f.append(el('p','empty',empty));
+  if(!rows.length){if(empty)f.append(el('p','empty',empty))}
   else{const l=el('div','list');l.append(...rows);f.append(l)}
   return f;
 }
@@ -259,7 +259,7 @@ const VIEWS={
     const today=iso(new Date()),tom=iso(addDays(new Date(),1));
     const late=[...items].filter(([,i])=>i.type==='task'&&!i.rep&&!i.done&&i.date&&i.date<today).sort(byTime);
     m.append(section('Atrasado',late.map(([id,i])=>row(id,i,i.date,true)),'late'));
-    m.append(section('Para hoy',onDay(today),'',loaded?'Nada para hoy. Escribe abajo, por ejemplo «comprar pan hoy».':'Cargando…'));
+    m.append(section('Para hoy',onDay(today),'',loaded?'Nada para hoy.':'Cargando…'));
     m.append(section('Mañana',onDay(tom)));
   },
   cal(m){
@@ -275,7 +275,7 @@ const VIEWS={
       if([...items.values()].some(i=>occurs(i,s)))b.append(el('b'));
       g.append(b);
     }
-    m.append(h,g,section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'','Día libre. Lo que apuntes sin fecha irá a este día.'));
+    m.append(h,g,section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
   },
   notas(m){
     const s=el('input');s.id='buscar';s.type='search';s.placeholder='Buscar en las notas';s.value=q;s.setAttribute('aria-label',s.placeholder);
@@ -287,7 +287,7 @@ const VIEWS={
         const n=btn('note','',()=>openEdit(id));n.style.background=`var(--n${(i.color|0)%6})`;
         if(i.pin)n.append(el('span','pin','Fijada'));
         n.append(el('strong','',i.title),document.createTextNode(i.body||''));return n}));
-      if(!list.length)box.replaceChildren(el('p','empty',q?'Ninguna nota coincide.':'Sin notas todavía. Escribe abajo y pulsa Guardar.'));
+      if(!list.length)box.replaceChildren(el('p','empty',q?'Ninguna nota coincide.':'Sin notas todavía. Escribe abajo y pulsa guardar.'));
     };
     s.oninput=()=>{q=s.value;fill()};fill();m.append(s,box);
   },
@@ -308,7 +308,19 @@ function render(){
   [...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===tab?'page':'false'));
   preview();
 }
-for(const[k,v]of Object.entries(TABS)){const b=btn('',v,()=>{tab=k;kind='';$('main').scrollTop=0;render()});b.dataset.t=k;$('nav').append(b)}
+function go(k){tab=k;kind='';$('main').scrollTop=0;render()}
+for(const[k,v]of Object.entries(TABS)){const b=btn('',v,()=>go(k));b.dataset.t=k;$('nav').append(b)}
+
+/* Deslizar de lado cambia de apartado */
+let touch=null;
+$('main').addEventListener('touchstart',e=>{touch=e.touches.length===1&&!e.target.closest('input')?e.touches[0]:null},{passive:true});
+$('main').addEventListener('touchend',e=>{
+  if(!touch)return;
+  const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;touch=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
+  const keys=Object.keys(TABS),next=keys[keys.indexOf(tab)+(dx<0?1:-1)];
+  if(next)go(next);
+},{passive:true});
 
 /* Apuntar rápido */
 function draft(){
@@ -324,7 +336,7 @@ function draft(){
 }
 function preview(){
   const r=draft(),p=$('preview');$('kinds').hidden=!r;p.replaceChildren();
-  if(!r){p.textContent='Prueba: «dentista mañana a las 10»';return}
+  if(!r){return}
   p.append('Se guardará como ',el('b','',KIND[r.type]));
   if(r.date)p.append(' · '+fmt(r.date,{weekday:'short',day:'numeric',month:'short'})+(r.time?' · '+r.time:''));
   [...$('kinds').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===r.type));
