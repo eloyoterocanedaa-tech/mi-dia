@@ -267,48 +267,6 @@ const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','
 const DIAS=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
 const KIND={task:'Tarea',event:'Evento',note:'Nota'};
 
-/* Entiende frases como «dentista el viernes a las 5 de la tarde» */
-function parse(text,now=new Date()){
-  let t=' '+text.trim()+' ';
-  const flat=()=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  // mismo largo que t: se quitan solo las marcas de acento
-  t=t.normalize('NFC');
-  const take=re=>{const m=flat().match(re);if(!m)return null;t=t.slice(0,m.index)+' '+t.slice(m.index+m[0].length);return m};
-  if(/^\s*nota\b:?/i.test(t)||text.includes('\n')){
-    const lines=text.replace(/^\s*nota\b:?\s*/i,'').split('\n');
-    return{type:'note',title:lines[0],body:lines.slice(1).join('\n'),date:'',time:'',rep:''};
-  }
-  let date=null,time='',rep='',m,part='';
-  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-  if(take(/\bcada dia\b|\btodos los dias\b/))rep='d';
-  else if(take(/\bcada semana\b/))rep='w';
-  else if(take(/\bcada mes\b/))rep='m';
-  else if(take(/\bcada ano\b/))rep='y';
-  if((m=take(/\b(?:por|de) la (manana|tarde|noche)\b/)))part=m[1];
-  if((m=take(/\ba las? (\d{1,2})(?:[:.h](\d{2}))?(?: ?h\b)?( y media| y cuarto)?(?!\d)/))||(m=take(/\b(\d{1,2})[:h](\d{2})\b/))){
-    let h=+m[1],mi=m[2]?+m[2]:m[3]===' y media'?30:m[3]===' y cuarto'?15:0;
-    if((part==='tarde'||part==='noche')&&h<12)h+=12;
-    else if(!part&&h>=1&&h<=7)h+=12;
-    if(h<24&&mi<60)time=pad(h)+':'+pad(mi);
-  }
-  const valid=(y,mo,d)=>{const x=new Date(y,mo,d);return x.getMonth()===mo&&x.getDate()===d?x:null};
-  const upcoming=(mo,d)=>{let x=valid(today.getFullYear(),mo,d);if(!x||x<today)x=valid(today.getFullYear()+1,mo,d);return x};
-  if(take(/\bpasado manana\b/))date=addDays(today,2);
-  else if(take(/\bmanana\b/))date=addDays(today,1);
-  else if(take(/\bhoy\b/))date=today;
-  else if((m=take(new RegExp('\\b(?:el )?(\\d{1,2}) de ('+MESES.join('|')+')\\b'))))date=upcoming(MESES.indexOf(m[2]),+m[1]);
-  else if((m=take(/\b(?:el )?(\d{1,2})\/(\d{1,2})\b/)))date=upcoming(+m[2]-1,+m[1]);
-  else if((m=take(new RegExp('\\b(?:el |este |el proximo )?('+DIAS.join('|')+')\\b')))){
-    const n=(DIAS.indexOf(m[1])-today.getDay()+7)%7||7;date=addDays(today,n);
-  }else if((m=take(/\bel (?:dia )?(\d{1,2})\b/))){
-    const d=+m[1];
-    for(let i=0;i<12&&!date;i++){const x=valid(today.getFullYear(),today.getMonth()+i,d);if(x&&x>=today)date=x}
-  }
-  if(!date&&(time||rep))date=today;
-  const title=cap(t.replace(/\s+/g,' ').trim())||cap(text.trim());
-  return{type:time?'event':'task',title,body:'',date:date?iso(date):'',time,rep};
-}
-
 /* Tipos y colores. «ev» y «ta» son los generales; los demás se reconocen por su nombre */
 const CATS0=[{id:'ev',name:'Eventos',color:'#3b82f6'},{id:'ta',name:'Tareas',color:'#f2b632'},{id:'padel',name:'Pádel',color:'#22c55e'},{id:'vac',name:'Vacaciones',color:'#ef4444'}];
 const plain=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
@@ -320,60 +278,186 @@ const saveCats=()=>{try{localStorage.setItem('mi-dia-colores',JSON.stringify(cat
 const named=title=>cats.find(c=>c.id!=='ev'&&c.id!=='ta'&&plain(c.name)&&plain(title).includes(plain(c.name)));
 const catOf=it=>cats.find(c=>c.id===it.cat)||named(it.title)||cats.find(c=>c.id===(it.type==='event'?'ev':'ta'));
 
-/* Listas de días: «vacaciones diciembre y enero 25,26,31,1,2 febrero 6 al 10» */
-function parseDays(text,now=new Date()){
-  let t=text.normalize('NFC').replace(/\s+/g,' ').trim(),time='';
-  const flat=()=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const tm=flat().match(/\ba las? (\d{1,2})(?:[:.h](\d{2}))?/);
-  if(tm&&+tm[1]<24&&+(tm[2]||0)<60){time=pad(+tm[1])+':'+pad(+(tm[2]||0));t=t.slice(0,tm.index)+t.slice(tm.index+tm[0].length)}
-  const f=flat(),months=MESES.join('|');
-  if(!new RegExp('(?<![a-z])('+months+')(?![a-z])').test(f)||!/(?<!\d)\d{1,2} ?(,|y|al|-) ?\d{1,2}(?!\d)/.test(f))return null;
-  const start=f.search(new RegExp('(?<![a-z])(?:(?:'+months+')(?![a-z])|\\d{1,2} ?(?:,|y|al|-) ?\\d)'));
-  const tokens=f.slice(start).match(/[a-z]+|\d+|-/g)||[];
-  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-  let year=today.getFullYear(),month=null,queue=[],loose=[],last=0,range=false;
-  const days=new Set();
-  const setMonth=m=>{if(month===null){if(m<today.getMonth())year++}else if(m<month)year++;month=m;last=0};
-  const add=d=>{const x=new Date(year,month,d);if(x.getMonth()===month)days.add(iso(x))};
-  const put=(d,isRange)=>{
-    if(d<=last){if(queue.length)setMonth(queue.shift());else{setMonth((month+1)%12)}}
-    if(isRange)for(let i=last+1;i<d;i++)add(i);
-    add(d);last=d;
-  };
-  for(let i=0;i<tokens.length;i++){
-    const k=tokens[i],m=MESES.indexOf(k);
-    if(m>=0){
-      if(loose.length){ /* «1, 2 y 3 de marzo»: el mes va detrás */
-        setMonth(m);loose.forEach(([d,r])=>put(d,r));loose=[];
-      }else if(month===null||last){queue=[];setMonth(m)}
-      else queue.push(m);
-    }else if(/^\d+$/.test(k)){
-      const d=+k;if(d<1||d>31)continue;
-      const next=tokens.slice(i+1).find(x=>!['de','del','y','al','a','-'].includes(x)&&!/^\d+$/.test(x));
-      const back=tokens[i+1]==='de'||loose.length&&MESES.includes(next);
-      if(month===null||back&&MESES.includes(next))loose.push([d,range]);else put(d,range);
-      range=false;
-    }else if((k==='al'||k==='-'||k==='a')&&/^\d+$/.test(tokens[i-1]||''))range=true;
+/* Entiende frases en español: fechas, listas y tramos de días, horas y repeticiones.
+   «t» conserva el texto original y «f» es el mismo, sin acentos; lo reconocido se borra de los dos,
+   y lo que queda es el título. */
+const MES='enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|abr|jun|jul|ago|sept|sep|oct|nov|dic';
+const mesN=w=>w==='setiembre'?8:MESES.findIndex(m=>m.startsWith(w));
+const SEM='lunes|martes|miercoles|jueves|viernes|sabados?|domingos?';
+const semN=w=>DIAS.findIndex(d=>w.startsWith(d));
+const NUM={una:1,un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,quince:15};
+const NUMS=Object.keys(NUM).join('|');
+const flatten=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const EVENTO=/\b(cita|dentista|medico|doctor|fisio|peluqueria|reunion|cena|cenar|comida|comer|desayuno|quedada|quedar|partido|padel|futbol|entreno|entrenamiento|gimnasio|clase|examen|entrevista|viaje|vuelo|tren|concierto|cine|fiesta|boda|bautizo|comunion|cumple\w*|aniversario|vacaciones|festivo|libre|turno|guardia|itv|revision)\b/;
+const ANUAL=/\b(cumple\w*|aniversario|santo de)\b/;
+const SOLOCAL=/\b(vacaciones|festivos?|puente|libre|turnos?|guardias?|trabajo|trabajar)\b/;
+
+function parse(text,now=new Date()){
+  const clean=text.normalize('NFC').trim();
+  if(/^nota\b/i.test(clean)){
+    const l=clean.replace(/^nota\b[\s:]*/i,'').split('\n');
+    return{type:'note',title:l[0],body:l.slice(1).join('\n'),date:'',time:'',rep:''};
   }
-  if(!days.size)return null;
-  const title=cap(t.slice(0,start).replace(/[\s:,.-]+$/,'').replace(/(\s+(el|los|las|de|del|en|dias?|días?))+$/i,'').trim())||'Días marcados';
-  const list=[...days].sort();
-  return{type:'event',only:'cal',title,body:'',date:list[0],time,rep:'x',days:list};
+  let t=' '+clean.replace(/\s+/g,' ')+' ';
+  let f=flatten(t);
+  if(f.length!==t.length){t=f} /* caracteres raros: mejor perder acentos que cortar mal */
+  const cut=(i,n)=>{const gap=' '.repeat(n-1)+'\u0001';t=t.slice(0,i)+gap+t.slice(i+n);f=f.slice(0,i)+gap+f.slice(i+n)};
+  const take=src=>{const m=f.match(new RegExp(src));if(!m)return null;cut(m.index,m[0].length);return m};
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let date=null,days=null,time='',end='',rep='',wd=null,part='',todo=false;
+
+  if(take('^ ?(?:tengo que|hay que|debo|acordarme de|acuerdate de|recordar(?:me)?(?: que)?|recuerdame(?: que)?) '))todo=true;
+  else take('^ ?(?:apunta(?:me)?|anota(?:me)?|pon(?:me)?|anade|tengo)(?: que tengo)?:? ');
+
+  /* Parte del día y horas */
+  const pm=take('\\b(?:por|de|en) la (manana|tarde|noche|madrugada)\\b|\\besta (manana|tarde|noche)\\b');
+  if(pm){part=pm[1]||pm[2];if(pm[2])date=today}
+  const hhmm=(h,mi)=>{
+    h=+h;mi=+mi||0;
+    if((part==='tarde'||part==='noche')&&h<12)h+=12;
+    else if(!part&&h>=1&&h<=6)h+=12;
+    return h<24&&mi<60?pad(h)+':'+pad(mi):'';
+  };
+  const H='(\\d{1,2}|'+NUMS+')(?:[:.h](\\d{2}))?(?: ?h(?:oras)?\\b)?';
+  const val=x=>NUM[x]??x;
+  let m;
+  if((m=take('\\bde (?:las )?'+H+' a (?:las )?'+H+'(?! ?(?:\\d|de (?:'+MES+')\\b|/))')) ){time=hhmm(val(m[1]),m[2]);end=hhmm(val(m[3]),m[4])}
+  else if((m=take('\\ba (?:las?|eso de las?) '+H+'( y media| y cuarto| menos cuarto)?(?![\\d/])'))){
+    let h=+val(m[1]),mi=+m[2]||0;
+    if(m[3]===' y media')mi=30;else if(m[3]===' y cuarto')mi=15;else if(m[3]){h-=1;mi=45}
+    time=hhmm(h,mi);
+  }
+  else if((m=take('\\b(\\d{1,2})[:h.](\\d{2})\\b ?h?')))time=hhmm(m[1],m[2]);
+  else if((m=take('\\b(\\d{1,2}) ?(?:h|horas)\\b')))time=hhmm(m[1],0);
+  else if(take('\\b(?:a(?:l)? )?medio ?dia\\b'))time='14:00';
+
+  /* Repeticiones */
+  if(take('\\b(?:cada dia|todos los dias|a diario|diariamente)\\b'))rep='d';
+  else if(take('\\b(?:cada semana|todas las semanas|semanalmente)\\b'))rep='w';
+  else if(take('\\b(?:cada mes|todos los meses|mensualmente)\\b'))rep='m';
+  else if(take('\\b(?:cada ano|todos los anos|anualmente)\\b'))rep='y';
+  const lista='(?:'+SEM+')(?:(?: ?, ?| y | e )(?:los |el )?(?:'+SEM+'))*';
+  if((m=take('\\bde lunes a viernes\\b'))){rep='w';wd=[1,2,3,4,5]}
+  else if((m=take('\\b(?:todos los|cada|los) ('+lista+')\\b'))){rep='w';wd=[...new Set(m[1].match(new RegExp(SEM,'g')).map(semN))]}
+  else if(take('\\b(?:todos los|cada|los) (?:fines de semana|findes?)\\b')){rep='w';wd=[6,0]}
+
+  /* Fechas con mes o con barra: una, varias sueltas o tramos */
+  const valid=(y,mo,d)=>{const x=new Date(y,mo,d);return x.getDate()===d&&x.getMonth()===((mo%12)+12)%12?x:null};
+  f=f.replace(new RegExp('\\b(?:'+SEM+')(?=,? \\d{1,2}(?:\\b|[^\\d:h]))','g'),x=>' '.repeat(x.length));
+  const tok='(?:\\d{1,4}(?:[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?)?(?!\\d)|(?<![a-z])(?:'+MES+')(?![a-z])|\\b(?:del|de|desde|hasta|al|a|el|los|las|dias?|y|e|en|entre|mes)\\b|[\\s,;:.\\-\u2013])';
+  for(const c of [...f.matchAll(new RegExp('(?:'+tok+')+','g'))]){
+    let s=c[0];
+    const slash=/\d{1,2}\/\d{1,2}/.test(s),hasMonth=new RegExp('(?<![a-z])(?:'+MES+')(?![a-z])').test(s);
+    if(!/\d/.test(s)||!(slash||hasMonth))continue;
+    const lead=s.match(/^(?:[\s,;:.\-]|(?:a|y|e|en|de)\b)*/)[0].length;
+    s=s.slice(lead).replace(/[\s,;:.\-]+$/,'');
+    const parts=s.match(new RegExp('\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}/\\d{1,2}|\\d+|'+MES+'|hasta|al|entre|a|-|\u2013|de|del','g'))||[];
+    const postfix=new RegExp('\\d (?:de |del )(?:mes de )?(?:'+MES+')(?![a-z])').test(s);
+    const found=[];let month=null,year=null,queue=[],loose=[],last=0,range=false,prev=null;
+    const push=(d,mo,isRange,y)=>{
+      let x=valid(y??year??today.getFullYear(),mo,d);if(!x)return;
+      if(y==null&&year==null){
+        if(prev){while(x<prev)x=new Date(x.getFullYear()+1,x.getMonth(),x.getDate())}
+        else if(mo<today.getMonth())x=new Date(x.getFullYear()+1,mo,d);
+      }
+      if(isRange&&prev)for(let i=addDays(prev,1),n=0;i<x&&n<200;i=addDays(i,1),n++)found.push(i);
+      found.push(x);prev=x;
+    };
+    const flush=()=>{for(const[d,r]of loose)if(month!==null)push(d,month,r);loose=[]};
+    parts.forEach((k,i)=>{
+      if(/^\d{4}$/.test(k)){if(+k>=2000&&+k<2100)year=+k;return}
+      if(/[/.]|\d-\d/.test(k)){const[d,mo,y]=k.split(/[/.-]/).map(Number);if(mo>=1&&mo<=12)push(d,mo-1,range,y?(y<100?2000+y:y):null);range=false;return}
+      if(/^\d+$/.test(k)){
+        const d=+k;if(d<1||d>31)return;
+        if(postfix||month===null){loose.push([d,range]);range=false;return}
+        if(d<=last){month=queue.length?queue.shift():(month+1)%12}
+        push(d,month,range);last=d;range=false;return;
+      }
+      const mo=new RegExp('^(?:'+MES+')$').test(k)?mesN(k):-1;
+      if(mo>=0){
+        if(loose.length){month=mo;flush();last=0;return}
+        if(month!==null&&!last&&!postfix)queue.push(mo);else{month=mo;queue=[];last=0}
+      }else if((['al','hasta','-','\u2013'].includes(k)||k==='a')&&(found.length||loose.length))range=true;
+      else if(k==='entre'){}
+    });
+    flush();
+    if(!found.length)continue;
+    const list=[...new Set(found.map(iso))].sort();
+    if(list.length>1)days=list;else date=parseISO(list[0]);
+    cut(c.index+lead,s.length);
+    break;
+  }
+
+  /* Tramos sin mes: «del 3 al 7» */
+  if(!date&&!days&&(m=take('\\b(?:del|desde el) (?:dia )?(\\d{1,2}) (?:al|hasta el) (?:dia )?(\\d{1,2})\\b'))){
+    let a=null;for(let i=0;i<12&&!a;i++){const x=valid(today.getFullYear(),today.getMonth()+i,+m[1]);if(x&&x>=today)a=x}
+    if(a){const l=[iso(a)];for(let x=addDays(a,1),n=0;n<45;x=addDays(x,1),n++){l.push(iso(x));if(x.getDate()===+m[2])break}days=l}
+  }
+
+  /* Fechas relativas */
+  if(!date&&!days){
+    if(take('\\bpasado manana\\b'))date=addDays(today,2);
+    else if(take('\\bmanana\\b'))date=addDays(today,1);
+    else if(take('\\bhoy\\b'))date=today;
+    else if((m=take('\\b(?:dentro de|en|de aqui a) (\\d{1,2}|'+NUMS+') (dias?|semanas?|mes(?:es)?)\\b'))){
+      const n=+val(m[1]);
+      date=m[2][0]==='d'?addDays(today,n):m[2][0]==='s'?addDays(today,7*n):new Date(today.getFullYear(),today.getMonth()+n,today.getDate());
+    }
+    else if((m=take('\\b(?:el |este |el proximo |proximo )?(?:fin de semana|finde)( que viene)?\\b'))){
+      const n=(6-today.getDay()+7)%7+(m[1]?7:0);if(EVENTO.test(f))days=[iso(addDays(today,n)),iso(addDays(today,n+1))];else date=addDays(today,n);
+    }
+    else if((m=take('\\b(?:el |este |el proximo |proximo )?('+SEM+')( que viene| de la (?:semana que viene|proxima semana))?\\b'))){
+      let n=(semN(m[1])-today.getDay()+7)%7||7;
+      if(m[2]&&m[2].includes('semana'))n=(8-today.getDay())%7+((semN(m[1])+6)%7)||n;
+      date=addDays(today,n);
+    }
+    else if(take('\\b(?:la semana que viene|la proxima semana|la semana proxima)\\b'))date=addDays(today,7);
+    else if(take('\\b(?:el mes que viene|el proximo mes)\\b'))date=new Date(today.getFullYear(),today.getMonth()+1,today.getDate());
+    else if((m=take('\\b(?:el dia|el|dia) (\\d{1,2})(?![\\d:])'))){
+      const d=+m[1];
+      for(let i=0;i<12&&!date;i++){const x=valid(today.getFullYear(),today.getMonth()+i,d);if(x&&x>=today)date=x}
+    }
+  }
+
+  if(!date&&!days&&wd){let x=today;while(!wd.includes(x.getDay()))x=addDays(x,1);date=x}
+  if(!date&&!days&&(time||rep))date=today;
+
+  /* Lo que queda es el título */
+  const LINK='(?:el|la|los|las|de|del|en|para|a|al|y|e|desde|hasta|dias?|que|viene|son|es|sera)';
+  let title=t.split('\u0001').map(x=>x.replace(/\s+/g,' ').replace(/^[\s,;:.\-]+|[\s,;:.\-]+$/g,''))
+    .map((x,i,a)=>a.length>1?x.replace(new RegExp('(?:(?:^|\\s)'+LINK+')+$','i'),''):x).filter(x=>x&&!new RegExp('^'+LINK+'$','i').test(x)).join(' ');
+  title=cap(title.replace(/[\s,;:\-]+$/,''))||(days?'Días marcados':cap(clean));
+  if(end)title+=' (hasta las '+end+')';
+
+  const low=flatten(title),verbo=/^[a-z]+(ar|er|ir)(me|te|se|lo|la)?\b/.test(low)&&!/^(cenar|comer|quedar|jugar)\b/.test(low);
+  if(!rep&&date&&ANUAL.test(low)&&!todo&&!verbo)rep='y';
+  const out={type:'task',title,body:'',date:date?iso(date):'',time,rep};
+  if(wd&&!days)out.wd=wd;
+  if(days){Object.assign(out,{type:'event',only:'cal',rep:'x',days,date:days[0]});delete out.wd}
+  else if(out.date&&!todo&&!verbo&&(time||EVENTO.test(low))){
+    out.type='event';
+    if(!time&&SOLOCAL.test(low))out.only='cal';
+  }
+  return out;
 }
-/* «Todos»: una cosa por línea, salvo que sea una nota o una lista de días */
+/* «Todos»: una cosa por línea (o separadas por «;»); las líneas que solo son fechas siguen a la anterior */
 function parseAll(text){
   const clean=text.trim();
   if(/^nota\b/i.test(clean))return[parse(clean)];
-  const lines=clean.split('\n').map(l=>l.trim()).filter(Boolean);
-  const onlyDates=l=>!l.toLowerCase().replace(new RegExp(MESES.join('|')+'|\\b(y|al|a|de|del|el|los|dias?|días?)\\b','g'),'').replace(/[\d\s,.:;-]/g,'');
-  if(lines.slice(1).every(onlyDates)){const list=parseDays(lines.join(' '));if(list)return[list]}
-  return lines.map(l=>parseDays(l)||parse(l));
+  const soloFechas=l=>!flatten(l).replace(new RegExp('\\b(?:'+MES+'|del|al|de|el|los|dias?|hasta|desde|y|a)(?![a-z])','g'),'').replace(/[\d\s,.:;\/\-]/g,'');
+  const lines=[];
+  for(const l of clean.split(/\n|;/).map(x=>x.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/,'').trim()).filter(Boolean)){
+    if(lines.length&&(soloFechas(l)||/[:,]$/.test(lines[lines.length-1])))lines[lines.length-1]+=' '+l;
+    else lines.push(l);
+  }
+  return lines.map(l=>parse(l));
 }
 
 /* ¿Cae este elemento en ese día? */
 function occurs(it,day){
   if(it.rep==='x')return it.type!=='note'&&(it.days||[]).includes(day);
   if(!it.date||it.type==='note'||day<it.date)return false;
+  if(it.wd?.length&&it.rep==='w')return it.wd.includes(parseISO(day).getDay());
   if(it.date===day)return true;
   const a=parseISO(it.date),b=parseISO(day);
   if(it.rep==='d')return true;
@@ -581,7 +665,7 @@ function draft(){
   if(!text.trim())return[];
   const forced=kind==='todos'?'':kind||(tab==='notas'?'note':'');
   if(forced==='note'){const l=text.trim().replace(/^nota\b:?\s*/i,'').split('\n');return[{type:'note',title:l[0],body:l.slice(1).join('\n'),date:'',time:'',rep:''}]}
-  const list=forced?[parseDays(text)||parse(text.replace(/\s*\n\s*/g,' '))]:parseAll(text);
+  const list=forced?[parse(text.replace(/\s*\n\s*/g,' '))]:parseAll(text);
   return list.map(r=>{
     if(forced==='cal'){r.type='event';r.only='cal'}
     else if(forced){r.type=forced;r.only=''}
@@ -685,7 +769,7 @@ $('edit').onsubmit=e=>{
   if(repeat==='x'){if(days.length)date=days[0];else repeat=''}
   if(type==='event'&&!date)date=iso(new Date());
   $('dlg').close();
-  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:repeat,days,only:type==='event'?items.get(editing).only||'':'',cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
+  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:repeat,days,only:type==='event'?items.get(editing).only||'':'',wd:repeat==='w'&&date===items.get(editing).date?items.get(editing).wd||[]:[],cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
 };
 
 /* Menú de ajustes */
