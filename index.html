@@ -142,13 +142,29 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
   .row,.note,.chip,.primary,.day{transition:transform .12s}
   .row:active,.note:active,.chip:active,.primary:active,.day:active{transform:scale(.97)}
 }
+#copia{align-items:center}
+#copia #pincel{width:30px;height:30px;padding:0;display:grid;place-items:center;color:var(--accent)}
+#pincel svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.day b{display:none}
+.dots{position:absolute;bottom:4px;left:0;right:0;display:flex;justify-content:center;gap:3px}
+.dots i{width:6px;height:6px;border-radius:50%}
+.day.sel .dots{background:var(--surface);left:8px;right:8px;border-radius:5px;padding:1px 0}
+.tag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#colores h3{font:700 19px var(--display)}
+#colores p{color:var(--muted);font-size:13px;margin:4px 0 12px}
+.cat{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.cat input[type=color]{width:44px;height:44px;flex:none;padding:2px;border:0;background:none;border-radius:10px}
+.cat input[type=text],.cat span{flex:1;min-width:0;font-size:16px}
+.cat input[type=text]{padding:10px}
+.cat button{color:var(--warn);width:40px;height:40px;flex:none}
+#cat-add{color:var(--accent);padding:10px 0}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700&display=swap">
 </head>
 <body>
 <div id="app">
   <header><h1 id="title">Hoy</h1><div id="sub"></div><div id="aviso" hidden></div>
-  <div id="copia"><button type="button" id="exp">Guardar copia</button><label>Recuperar copia<input type="file" id="imp" accept=".json,application/json" hidden></label></div></header>
+  <div id="copia"><button type="button" id="pincel" aria-label="Colores del calendario" title="Colores del calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3L10.5 12.5M13 15l8-8a2.8 2.8 0 0 0-4-4l-8 8M9 12c-3 0-4 2-4 4.500 0 1.500-1 2.500-2 3 1.500 1 3 1.500 4.500 1.500 3 0 5-2 5-5z"/></svg></button><button type="button" id="exp">Guardar copia</button><label>Recuperar copia<input type="file" id="imp" accept=".json,application/json" hidden></label></div></header>
   <main id="main"></main>
   <footer>
     <div id="preview"></div>
@@ -170,6 +186,7 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
     <label id="f-rep-l">Repetir<select id="f-rep"><option value="">No se repite</option><option value="d">Cada día</option><option value="w">Cada semana</option><option value="m">Cada mes</option><option value="y">Cada año</option></select></label>
     <label>Detalles<textarea id="f-body" rows="5"></textarea></label>
     <label>Tipo<select id="f-type"><option value="task">Tarea</option><option value="event">Evento</option><option value="note">Nota</option></select></label>
+    <label id="f-cat-l">Color en el calendario<select id="f-cat"></select></label>
     <div id="f-note">
       <div class="swatches" id="f-colors"></div>
       <label style="flex-direction:row;align-items:center;margin-top:8px"><input type="checkbox" id="f-pin" style="width:auto"> Fijar arriba</label>
@@ -180,6 +197,12 @@ dialog input,dialog textarea,dialog select{border-color:transparent;border-radiu
       <span><button type="button" id="cancel" style="padding:10px">Cancelar</button> <button class="primary" type="submit">Guardar</button></span>
     </div>
   </form>
+</dialog>
+<dialog id="colores" tabindex="-1" autofocus aria-labelledby="col-t">
+  <h3 id="col-t">Colores del calendario</h3>
+  <p>Si el título contiene el nombre de un tipo (por ejemplo «pádel»), coge su color.</p>
+  <div id="cats"></div>
+  <div class="actions"><button type="button" id="cat-add">+ Añadir tipo</button><button type="button" class="primary" id="cat-ok">Listo</button></div>
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -235,6 +258,16 @@ function parse(text,now=new Date()){
   return{type:time?'event':'task',title,body:'',date:date?iso(date):'',time,rep};
 }
 
+/* Tipos y colores. «ev» y «ta» son los generales; los demás se reconocen por su nombre */
+const CATS0=[{id:'ev',name:'Eventos',color:'#3b82f6'},{id:'ta',name:'Tareas',color:'#f2b632'},{id:'padel',name:'Pádel',color:'#22c55e'}];
+const plain=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const validCats=c=>Array.isArray(c)&&['ev','ta'].every(id=>c.some(x=>x?.id===id))&&c.every(x=>typeof x?.id==='string'&&typeof x.name==='string'&&/^#[0-9a-f]{6}$/i.test(x.color));
+let cats=CATS0.map(c=>({...c}));
+try{const c=JSON.parse(localStorage.getItem('mi-dia-colores'));if(validCats(c))cats=c}catch(e){}
+const saveCats=()=>{try{localStorage.setItem('mi-dia-colores',JSON.stringify(cats))}catch(e){}};
+const named=title=>cats.find(c=>c.id!=='ev'&&c.id!=='ta'&&plain(c.name)&&plain(title).includes(plain(c.name)));
+const catOf=it=>cats.find(c=>c.id===it.cat)||named(it.title)||cats.find(c=>c.id===(it.type==='event'?'ev':'ta'));
+
 /* ¿Cae este elemento en ese día? */
 function occurs(it,day){
   if(!it.date||it.type==='note'||day<it.date)return false;
@@ -283,6 +316,7 @@ function row(id,it,day,showDate){
     c.setAttribute('aria-label',(done?'Desmarcar ':'Marcar como hecha ')+it.title);r.append(c);
   }else r.append(el('span','time',it.time||'Día'));
   const o=btn('open',it.title,()=>openEdit(id));
+  const tag=el('i','tag');tag.style.background=catOf(it).color;o.prepend(tag);
   const info=[showDate&&it.date?fmt(it.date,{weekday:'short',day:'numeric',month:'short'}):'',it.type==='task'?it.time:'',it.rep?'se repite':''].filter(Boolean).join(' · ');
   if(info)o.append(el('small','',info));
   r.append(o);return r;
@@ -316,7 +350,8 @@ const VIEWS={
     for(let i=0;i<(first.getDay()+6)%7;i++)g.append(el('span'));
     for(let d=first;d.getMonth()===first.getMonth();d=addDays(d,1)){
       const s=iso(d),b=btn('day'+(s===iso(new Date())?' today':'')+(s===sel?' sel':''),d.getDate(),()=>{sel=s;render()});
-      if([...items.values()].some(i=>occurs(i,s)))b.append(el('b'));
+      const found=[...new Set([...items.values()].filter(i=>occurs(i,s)).map(catOf))];
+      if(found.length){const dots=el('span','dots');for(const c of found.slice(0,4)){const x=el('i');x.style.background=c.color;dots.append(x)}b.append(dots)}
       g.append(b);
     }
     m.append(h,g,section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
@@ -381,6 +416,7 @@ function draft(){
   const forced=kind||(tab==='notas'?'note':'');
   if(forced==='note'){const l=text.trim().replace(/^nota\b:?\s*/i,'').split('\n');return{type:'note',title:l[0],body:l.slice(1).join('\n'),date:'',time:'',rep:''}}
   if(forced)r.type=forced;
+  else if(r.date&&named(r.title))r.type='event';
   if(tab==='cal'&&!r.date&&r.type!=='note')r.date=sel;
   if(r.type==='event'&&!r.date)r.date=iso(new Date());
   return r;
@@ -406,7 +442,7 @@ function paintColors(){[...$('f-colors').children].forEach((b,i)=>b.setAttribute
 ['Blanco','Amarillo','Verde','Azul','Rosa','Lila'].forEach((n,i)=>{const b=btn('','',()=>{color=i;paintColors()});b.style.background=`var(--n${i})`;b.setAttribute('aria-label',n);$('f-colors').append(b)});
 function fields(){
   const t=$('f-type').value,d=$('f-date').value,h=$('f-time').value;
-  $('f-when').hidden=$('f-rep-l').hidden=t==='note';
+  $('f-when').hidden=$('f-rep-l').hidden=$('f-cat-l').hidden=t==='note';
   $('f-note').hidden=t!=='note';
   $('gcal').hidden=t==='note'||!d;
   if(d){
@@ -420,6 +456,8 @@ function openEdit(id){
   const it=items.get(id);editing=id;color=it.color|0;
   $('f-type').value=it.type;$('f-title').value=it.title;$('f-body').value=it.body||'';
   $('f-date').value=it.date||'';$('f-time').value=it.time||'';$('f-rep').value=it.rep||'';$('f-pin').checked=!!it.pin;
+  $('f-cat').replaceChildren(new Option('Automático',''),...cats.map(c=>new Option(c.name,c.id)));
+  $('f-cat').value=cats.some(c=>c.id===it.cat)?it.cat:'';
   $('del').textContent='Borrar';paintColors();fields();$('dlg').showModal();$('dlg').focus();
 }
 $('edit').oninput=fields;
@@ -434,12 +472,32 @@ $('edit').onsubmit=e=>{
   let date=note?'':$('f-date').value;
   if(type==='event'&&!date)date=iso(new Date());
   $('dlg').close();
-  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:note?'':$('f-rep').value,color,pin:$('f-pin').checked});
+  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:note?'':$('f-rep').value,cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
 };
+
+/* Menú de colores */
+function paintCats(){
+  $('cats').replaceChildren(...cats.map(c=>{
+    const fixed=c.id==='ev'||c.id==='ta',r=el('div','cat'),col=el('input');
+    col.type='color';col.id='c-'+c.id;col.value=c.color;col.setAttribute('aria-label','Color de '+c.name);
+    col.oninput=()=>{c.color=col.value;saveCats();render()};r.append(col);
+    if(fixed)r.append(el('span','',c.name));
+    else{
+      const n=el('input');n.type='text';n.id='n-'+c.id;n.value=c.name;n.placeholder='Nombre, por ejemplo «gimnasio»';n.setAttribute('aria-label','Nombre del tipo');
+      n.oninput=()=>{c.name=n.value;saveCats();render()};
+      const x=btn('','✕',()=>{cats=cats.filter(y=>y!==c);saveCats();paintCats();render()});x.setAttribute('aria-label','Quitar '+c.name);
+      r.append(n,x);
+    }
+    return r;
+  }));
+}
+$('pincel').onclick=()=>{paintCats();$('colores').showModal();$('colores').focus()};
+$('cat-add').onclick=()=>{const c={id:newId(),name:'',color:'#ec4899'};cats.push(c);saveCats();paintCats();$('n-'+c.id).focus()};
+$('cat-ok').onclick=()=>$('colores').close();
 
 /* Copia de seguridad */
 $('exp').onclick=async()=>{
-  const name='mi-dia-'+iso(new Date())+'.json',file=new File([JSON.stringify([...items])],name,{type:'application/json'});
+  const name='mi-dia-'+iso(new Date())+'.json',file=new File([JSON.stringify({items:[...items],cats})],name,{type:'application/json'});
   /* En el iPhone, el menú de compartir permite «Guardar en Archivos» */
   if(navigator.canShare?.({files:[file]})){
     try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
@@ -449,8 +507,9 @@ $('exp').onclick=async()=>{
 $('imp').onchange=async()=>{
   const f=$('imp').files[0];if(!f)return;
   try{
-    const data=JSON.parse(await f.text());
+    const raw=JSON.parse(await f.text()),data=Array.isArray(raw)?raw:raw.items;
     if(!data.every(x=>typeof x[0]==='string'&&KIND[x[1]?.type]&&typeof x[1].title==='string'))throw 0;
+    if(validCats(raw.cats)){cats=raw.cats;saveCats()}
     items=new Map([...items,...data]);lsSave();warn('');render();
   }catch(e){warn('Ese archivo no es una copia de Mi día.')}
   $('imp').value='';
