@@ -386,6 +386,7 @@ const TABS={hoy:'Hoy',cal:'Calendario',notas:'Notas',tareas:'Tareas'};
 function render(){
   const focus=document.activeElement?.id==='buscar';
   const hr=new Date().getHours();
+  $('pincel').hidden=tab!=='cal';
   $('title').textContent=tab==='hoy'?(hr<6||hr>=21?'Buenas noches':hr<13?'Buenos días':'Buenas tardes'):TABS[tab];
   $('sub').textContent=cap(new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}));
   const m=$('main'),y=m.scrollTop;m.replaceChildren();VIEWS[tab](m);m.scrollTop=y;
@@ -448,6 +449,7 @@ function paintColors(){[...$('f-colors').children].forEach((b,i)=>b.setAttribute
 function fields(){
   const t=$('f-type').value,d=$('f-date').value,h=$('f-time').value;
   $('f-when').hidden=$('f-rep-l').hidden=$('f-cat-l').hidden=t==='note';
+  if(tab!=='cal')$('f-cat-l').hidden=true;
   $('f-note').hidden=t!=='note';
   $('gcal').hidden=t==='note'||!d;
   if(d){
