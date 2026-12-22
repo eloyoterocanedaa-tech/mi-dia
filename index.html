@@ -310,14 +310,65 @@ function parse(text,now=new Date()){
 }
 
 /* Tipos y colores. «ev» y «ta» son los generales; los demás se reconocen por su nombre */
-const CATS0=[{id:'ev',name:'Eventos',color:'#3b82f6'},{id:'ta',name:'Tareas',color:'#f2b632'},{id:'padel',name:'Pádel',color:'#22c55e'}];
+const CATS0=[{id:'ev',name:'Eventos',color:'#3b82f6'},{id:'ta',name:'Tareas',color:'#f2b632'},{id:'padel',name:'Pádel',color:'#22c55e'},{id:'vac',name:'Vacaciones',color:'#ef4444'}];
 const plain=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const validCats=c=>Array.isArray(c)&&['ev','ta'].every(id=>c.some(x=>x?.id===id))&&c.every(x=>typeof x?.id==='string'&&typeof x.name==='string'&&/^#[0-9a-f]{6}$/i.test(x.color));
 let cats=CATS0.map(c=>({...c}));
 try{const c=JSON.parse(localStorage.getItem('mi-dia-colores'));if(validCats(c))cats=c}catch(e){}
+try{if(!localStorage.getItem('mi-dia-vac')){if(!cats.some(c=>plain(c.name)==='vacaciones'))cats.push({...CATS0[3]});localStorage.setItem('mi-dia-vac','1')}}catch(e){}
 const saveCats=()=>{try{localStorage.setItem('mi-dia-colores',JSON.stringify(cats))}catch(e){}};
 const named=title=>cats.find(c=>c.id!=='ev'&&c.id!=='ta'&&plain(c.name)&&plain(title).includes(plain(c.name)));
 const catOf=it=>cats.find(c=>c.id===it.cat)||named(it.title)||cats.find(c=>c.id===(it.type==='event'?'ev':'ta'));
+
+/* Listas de días: «vacaciones diciembre y enero 25,26,31,1,2 febrero 6 al 10» */
+function parseDays(text,now=new Date()){
+  let t=text.normalize('NFC').replace(/\s+/g,' ').trim(),time='';
+  const flat=()=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const tm=flat().match(/\ba las? (\d{1,2})(?:[:.h](\d{2}))?/);
+  if(tm&&+tm[1]<24&&+(tm[2]||0)<60){time=pad(+tm[1])+':'+pad(+(tm[2]||0));t=t.slice(0,tm.index)+t.slice(tm.index+tm[0].length)}
+  const f=flat(),months=MESES.join('|');
+  if(!new RegExp('(?<![a-z])('+months+')(?![a-z])').test(f)||!/(?<!\d)\d{1,2} ?(,|y|al|-) ?\d{1,2}(?!\d)/.test(f))return null;
+  const start=f.search(new RegExp('(?<![a-z])(?:(?:'+months+')(?![a-z])|\\d{1,2} ?(?:,|y|al|-) ?\\d)'));
+  const tokens=f.slice(start).match(/[a-z]+|\d+|-/g)||[];
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let year=today.getFullYear(),month=null,queue=[],loose=[],last=0,range=false;
+  const days=new Set();
+  const setMonth=m=>{if(month===null){if(m<today.getMonth())year++}else if(m<month)year++;month=m;last=0};
+  const add=d=>{const x=new Date(year,month,d);if(x.getMonth()===month)days.add(iso(x))};
+  const put=(d,isRange)=>{
+    if(d<=last){if(queue.length)setMonth(queue.shift());else{setMonth((month+1)%12)}}
+    if(isRange)for(let i=last+1;i<d;i++)add(i);
+    add(d);last=d;
+  };
+  for(let i=0;i<tokens.length;i++){
+    const k=tokens[i],m=MESES.indexOf(k);
+    if(m>=0){
+      if(loose.length){ /* «1, 2 y 3 de marzo»: el mes va detrás */
+        setMonth(m);loose.forEach(([d,r])=>put(d,r));loose=[];
+      }else if(month===null||last){queue=[];setMonth(m)}
+      else queue.push(m);
+    }else if(/^\d+$/.test(k)){
+      const d=+k;if(d<1||d>31)continue;
+      const next=tokens.slice(i+1).find(x=>!['de','del','y','al','a','-'].includes(x)&&!/^\d+$/.test(x));
+      const back=tokens[i+1]==='de'||loose.length&&MESES.includes(next);
+      if(month===null||back&&MESES.includes(next))loose.push([d,range]);else put(d,range);
+      range=false;
+    }else if((k==='al'||k==='-'||k==='a')&&/^\d+$/.test(tokens[i-1]||''))range=true;
+  }
+  if(!days.size)return null;
+  const title=cap(t.slice(0,start).replace(/[\s:,.-]+$/,'').replace(/(\s+(el|los|las|de|del|en|dias?|días?))+$/i,'').trim())||'Días marcados';
+  const list=[...days].sort();
+  return{type:'event',only:'cal',title,body:'',date:list[0],time,rep:'x',days:list};
+}
+/* «Todos»: una cosa por línea, salvo que sea una nota o una lista de días */
+function parseAll(text){
+  const clean=text.trim();
+  if(/^nota\b/i.test(clean))return[parse(clean)];
+  const lines=clean.split('\n').map(l=>l.trim()).filter(Boolean);
+  const onlyDates=l=>!l.toLowerCase().replace(new RegExp(MESES.join('|')+'|\\b(y|al|a|de|del|el|los|dias?|días?)\\b','g'),'').replace(/[\d\s,.:;-]/g,'');
+  if(lines.slice(1).every(onlyDates)){const list=parseDays(lines.join(' '));if(list)return[list]}
+  return lines.map(l=>parseDays(l)||parse(l));
+}
 
 /* ¿Cae este elemento en ese día? */
 function occurs(it,day){
@@ -403,7 +454,7 @@ function row(id,it,day,showDate){
   }else r.append(el('span','time',it.time||'Día'));
   const o=btn('open',it.title,()=>openEdit(id));
   const tag=el('i','tag');tag.style.background=catOf(it).color;o.prepend(tag);
-  const info=[showDate&&it.date?fmt(shown||it.date,{weekday:'short',day:'numeric',month:'short'}):'',it.type==='task'?it.time:'',it.rep?'se repite':''].filter(Boolean).join(' · ');
+  const info=[showDate&&it.date?fmt(shown||it.date,{weekday:'short',day:'numeric',month:'short'}):'',it.type==='task'?it.time:'',it.only==='cal'&&it.days?.length?it.days.length+' días':it.rep?'se repite':''].filter(Boolean).join(' · ');
   if(info)o.append(el('small','',info));
   r.append(o);return r;
 }
@@ -416,7 +467,7 @@ function section(title,rows,cls,empty){
   return f;
 }
 const byTime=([,a],[,b])=>(a.date||'9').localeCompare(b.date||'9')||(a.time||'99').localeCompare(b.time||'99');
-const onDay=day=>[...items].filter(([,i])=>occurs(i,day)).sort(byTime).map(([id,i])=>row(id,i,day));
+const onDay=(day,all)=>[...items].filter(([,i])=>occurs(i,day)&&(all||i.only!=='cal')).sort(byTime).map(([id,i])=>row(id,i,day));
 
 /* Cabecera del mes: al tocar el nombre se eligen mes y año a mano */
 function monthHead(cur,set,open,flip){
@@ -469,7 +520,7 @@ const VIEWS={
     const now=new Date();
     if(sel!==iso(now)||month.getMonth()!==now.getMonth()||month.getFullYear()!==now.getFullYear())
       m.append(btn('volver','Volver a hoy',()=>{sel=iso(new Date());month=new Date();jumpOpen=false;$('main').scrollTop=0;render()}));
-    m.append(section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel),'',''));
+    m.append(section(cap(fmt(sel,{weekday:'long',day:'numeric',month:'long'})),onDay(sel,true),'',''));
   },
   notas(m){
     const s=el('input');s.id='buscar';s.type='search';s.placeholder='Buscar en las notas';s.value=q;s.setAttribute('aria-label',s.placeholder);
@@ -527,30 +578,42 @@ $('main').addEventListener('touchend',e=>{
 /* Apuntar rápido */
 function draft(){
   const text=$('quick').value;
-  if(!text.trim())return null;
-  const r=parse(text);
-  const forced=kind||(tab==='notas'?'note':'');
-  if(forced==='note'){const l=text.trim().replace(/^nota\b:?\s*/i,'').split('\n');return{type:'note',title:l[0],body:l.slice(1).join('\n'),date:'',time:'',rep:''}}
-  if(forced)r.type=forced;
-  else if(r.date&&named(r.title))r.type='event';
-  if(tab==='cal'&&!r.date&&r.type!=='note')r.date=sel;
-  if(r.type==='event'&&!r.date)r.date=iso(new Date());
-  return r;
+  if(!text.trim())return[];
+  const forced=kind==='todos'?'':kind||(tab==='notas'?'note':'');
+  if(forced==='note'){const l=text.trim().replace(/^nota\b:?\s*/i,'').split('\n');return[{type:'note',title:l[0],body:l.slice(1).join('\n'),date:'',time:'',rep:''}]}
+  const list=forced?[parseDays(text)||parse(text.replace(/\s*\n\s*/g,' '))]:parseAll(text);
+  return list.map(r=>{
+    if(forced==='cal'){r.type='event';r.only='cal'}
+    else if(forced){r.type=forced;r.only=''}
+    else if(!r.only&&r.type!=='note'&&r.date&&named(r.title))r.type='event';
+    if(tab==='cal'&&!r.date&&r.type!=='note')r.date=sel;
+    if(r.type==='event'&&!r.date)r.date=iso(new Date());
+    return r;
+  });
 }
+const where=r=>r.only==='cal'?'Calendario':KIND[r.type];
 function preview(){
-  const r=draft(),p=$('preview');$('kinds').hidden=!r;p.replaceChildren();
-  if(!r){return}
-  p.append('Se guardará como ',el('b','',KIND[r.type]));
-  if(r.date)p.append(' · '+fmt(r.date,{weekday:'short',day:'numeric',month:'short'})+(r.time?' · '+r.time:''));
-  [...$('kinds').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===r.type));
+  const list=draft(),p=$('preview');$('kinds').hidden=!list.length;p.replaceChildren();
+  if(!list.length)return;
+  if(list.length>1){
+    const n={};list.forEach(r=>n[where(r)]=(n[where(r)]||0)+1);
+    p.append('Se guardarán ',el('b','',list.length+' cosas'),' · '+Object.entries(n).map(([k,v])=>k+': '+v).join(' · '));
+  }else{
+    const r=list[0];
+    p.append(r.only?'Se guardará en ':'Se guardará como ',el('b','',where(r)));
+    if(r.days?.length)p.append(' · '+r.days.length+' días, del '+fmt(r.days[0],{day:'numeric',month:'short'})+' al '+fmt(r.days[r.days.length-1],{day:'numeric',month:'short'}));
+    else if(r.date)p.append(' · '+fmt(r.date,{weekday:'short',day:'numeric',month:'short'})+(r.time?' · '+r.time:''));
+  }
+  const active=kind||(tab==='notas'?'note':'todos');
+  [...$('kinds').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===active));
 }
-for(const k of['task','event','note']){const b=btn('chip',KIND[k],()=>{kind=k;preview()});b.dataset.k=k;$('kinds').append(b)}
+for(const[k,v]of[['todos','Todos'],['cal','Calendario'],['task','Tarea'],['event','Evento'],['note','Nota']]){const b=btn('chip',v,()=>{kind=k;preview()});b.dataset.k=k;$('kinds').append(b)}
 function grow(){const t=$('quick');t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}
 $('quick').oninput=()=>{if(!$('quick').value)kind='';grow();preview()};
 $('add').onsubmit=e=>{
-  e.preventDefault();const r=draft();if(!r||!loaded)return;
+  e.preventDefault();const list=draft();if(!list.length||!loaded)return;
   $('quick').value='';kind='';grow();
-  save(newId(),{...r,done:false,pin:false,color:0});
+  list.forEach(r=>save(newId(),{...r,done:false,pin:false,color:0}));
 };
 
 /* Editor */
@@ -622,7 +685,7 @@ $('edit').onsubmit=e=>{
   if(repeat==='x'){if(days.length)date=days[0];else repeat=''}
   if(type==='event'&&!date)date=iso(new Date());
   $('dlg').close();
-  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:repeat,days,cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
+  save(editing,{...items.get(editing),type,title:$('f-title').value.trim()||'Sin título',body:$('f-body').value,date,time:note?'':$('f-time').value,rep:repeat,days,only:type==='event'?items.get(editing).only||'':'',cat:note?'':$('f-cat').value,color,pin:$('f-pin').checked});
 };
 
 /* Menú de ajustes */
