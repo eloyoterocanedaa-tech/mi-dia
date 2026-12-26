@@ -11,6 +11,8 @@ const keep=(key,res)=>{if(res.ok||res.type==='opaque'){const copy=res.clone();ca
 self.addEventListener('fetch',e=>{
   const req=e.request,url=new URL(req.url);
   if(req.method!=='GET')return;
+  /* El juego de juego/ lleva su propia copia: no debe pisar la página guardada del calendario */
+  if(url.pathname.startsWith(new URL('juego/',self.registration.scope).pathname))return;
   if(req.mode==='navigate'){
     /* Con mala cobertura, a los 4 s se abre la copia guardada */
     const net=fetch(req.url,{cache:'no-cache'}).then(r=>{if(!r.ok)throw r;return/html/.test(r.headers.get('content-type'))?keep(PAGE,r):r});
