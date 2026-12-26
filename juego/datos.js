@@ -77,7 +77,7 @@ const income=m=>(5+2*m.l)*RAR[SP[m.sp].r].m;           /* oro por minuto */
 const HAB=[null,{cap:2,max:500},{cap:3,max:1800,up:400},{cap:4,max:5000,up:1500},{cap:5,max:12000,up:5000}];
 const FARM=[null,{m:1},{m:1.5,up:500},{m:2,up:2000},{m:3,up:7000}];
 const CROPS=[{n:'Bayas',s:30,g:20,f:40},{n:'Setas',s:300,g:80,f:200},{n:'Calabazas',s:1800,g:300,f:800},{n:'Fruta dragón',s:14400,g:1000,f:3500}];
-const PLOTLV=[1,1,1,1,1,1,1,2,4,6,8,10];
+const PLOTLV=[1,1,1,1,1,1,1,2,4,6,8,10,5,7,9,11,12,13,14,15,16,17,18,20];
 const EGGP=[100,100,100,150,200,250,350,400];
 const hatchS=sp=>[30,180,600,1800][SP[sp].r];
 const breedS=sp=>[30,120,420,1200][SP[sp].r];
