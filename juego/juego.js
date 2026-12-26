@@ -8,7 +8,7 @@ const price=(k,n)=>`<span class="price">${ic(k)}${fmt(n)}</span>`;
 const fresh=()=>({v:1,t:0,gold:600,food:40,gems:15,xp:0,lv:1,nid:4,
  mon:[{id:1,sp:0,l:1,h:0},{id:2,sp:1,l:1,h:1},{id:3,sp:2,l:1,h:2}],team:[1,2,3],
  plots:[{k:'h',el:'fuego',l:1,last:now(),g:60},{k:'h',el:'agua',l:1,last:now(),g:60},{k:'h',el:'planta',l:1,last:now(),g:60},{k:'g',l:1},null,null,null,null,null,null,null,null],
- nest:null,eggs:[],stars:{},tower:0,q:{},n:{},seen:{0:1,1:1,2:1},day:'',streak:0,snd:1,x2:0});
+ nest:null,eggs:[],stars:{},tower:0,q:{},n:{},seen:{0:1,1:1,2:1},day:'',streak:0,snd:1,x2:0,pal:'rubi'});
 const valid=s=>s&&s.v===1&&Array.isArray(s.mon)&&Array.isArray(s.plots)&&s.plots.length===12;
 let S=fresh(),bootT=0,nube=null,saveTimer=0;
 try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s))S={...fresh(),...s}}catch{}
@@ -57,51 +57,58 @@ const dayN=()=>S.day===yest()?S.streak%7:0,DAY=[[200,50,2],[300,80,2],[400,120,3
 const claimable=()=>QUESTS.filter((q,i)=>!S.q[i]&&qv(q)>=q.n).length+(S.day!==today());
 
 /* ---------- Pantallas ---------- */
+const DRIFT='<svg class="drift" viewBox="-6 -10 92 38" aria-hidden="true">'+cloud(0,0,1,.8)+'</svg>';
+const TOWER=`<svg viewBox="0 0 100 130" aria-hidden="true">${form('M22 124L28 50H72L78 124Z','#c9b8e8','#5d4790','<path d="M20 72H80M20 96H80" stroke="#3a2868" stroke-width="3" opacity=".5"/><path d="M42 124V106a8 9 0 0 1 16 0V124Z" fill="#2a1450"/><rect x="45" y="76" width="10" height="14" rx="5" fill="#ffd75a"/>')}${form('M20 52L22 34H32V42H44V34H56V42H68V34H78L80 52Z','#dccff5','#6d56a6','',4)}${form('M30 34L50 4L70 34Z','#ff7a5a','#b0243a','',4)}</svg>`;
 let tab='isla',sub='mios',sheetFn=null;
-const POS=[[75,300],[200,322],[325,300],[75,412],[200,434],[325,412],[75,524],[200,546],[325,524],[75,634],[200,654],[325,634]];
-const pos=(x,y)=>`left:${x/4}%;top:${y/7.6}%`;
+/* Tres islas: pradera (0-3), costa (4-7) y cristal (8-11) */
+const POS=[[398,162],[92,270],[246,280],[398,268],[642,160],[800,160],[634,268],[806,268],[1104,160],[1254,160],[1098,268],[1262,268]];
+const pos=(x,y)=>`left:${x}px;top:${y}px`;
+const PAL=[['rubi','Rubí'],['selva','Selva'],['noche','Noche'],['desierto','Desierto'],['mar','Mar']];
 const lab=end=>`<span class="tag" data-end="${end}">${dur(end-now())}</span>`;
 const TABS=[['isla','Isla'],['monstruos','Monstruos'],['batalla','Batalla'],['tienda','Tienda'],['misiones','Misiones']];
 
+const hudN=n=>n>=1e4&&n<1e6?(Math.floor(n/100)/10).toLocaleString('es-ES')+' k':fmt(n);
+function goalHtml(){const op=QUESTS.map((q,i)=>i).filter(i=>!S.q[i]),qi=op.find(i=>qv(QUESTS[i])>=QUESTS[i].n)??op[0],q=QUESTS[qi];if(!q)return'<h2></h2>';const ok=qv(q)>=q.n;
+ return`<button id="goal" class="${ok?'ok':''}" data-a="${ok?'claim':'tab'}" data-v="${ok?qi:q.go}">${ic(ok?'star':'misiones')}<span>${ok?'¡Misión cumplida! Recoge el premio':q.t}</span><b class="num">${Math.min(q.n,qv(q))}/${q.n}</b></button>`}
 function hud(){
- $('top').innerHTML=`<div class="lv num" style="--p:${S.xp/xpFor(S.lv)*100}%" title="Nivel de criador" aria-label="Nivel de criador ${S.lv}"><b>${S.lv}</b></div>`+['gold','food','gems'].map(k=>`<div class="num" aria-label="${NOM[k]}">${ic(k==='gems'?'gem':k)}${S[k]>=1e4&&S[k]<1e6?(Math.floor(S[k]/100)/10).toLocaleString('es-ES')+' k':fmt(S[k])}</div>`).join('')+`<button data-a="snd" aria-label="${S.snd?'Quitar':'Poner'} sonido">${ic(S.snd?'snd':'mute')}</button>`;
+ document.documentElement.dataset.pal=S.pal;$('col').className=tab;
+ $('top').innerHTML=(tab==='isla'?goalHtml():`<h2>${{monstruos:'Monstruos',batalla:'Aventura',tienda:'Tienda',misiones:'Misiones'}[tab]}</h2>`)+['gold','food','gems'].map(k=>`<div class="cu num" aria-label="${NOM[k]}">${ic(k==='gems'?'gem':k)}${hudN(S[k])}</div>`).join('')+`<button class="cog" data-a="ajustes" aria-label="Ajustes">${ic('ajustes')}</button>`;
  const c=claimable();
- $('nav').innerHTML=TABS.map(([k,n])=>`<button data-a="tab" data-v="${k}" aria-current="${tab===k}">${ic(k)}${n}${k==='misiones'&&c?`<span class="dot">${c}</span>`:''}</button>`).join('');
+ $('nav').innerHTML=`<div class="lv num" style="--p:${S.xp/xpFor(S.lv)*100}%" aria-label="Nivel de criador ${S.lv}"><b>${S.lv}</b></div>`+TABS.map(([k,n])=>`<button data-a="tab" data-v="${k}" aria-current="${tab===k}">${ic(k)}${n}${k==='misiones'&&c?`<span class="dot">${c}</span>`:''}</button>`).join('');
+ $('over').innerHTML=tab==='isla'&&S.plots.some((p,i)=>p?.k==='h'&&habGold(i)>=40||p?.end<=now())?'<button class="btn" data-a="all">Recoger todo</button>':'';
 }
 function plotHtml(p,i){
  const[x,y]=POS[i],st=pos(x,y);
- if(!p)return S.lv>=PLOTLV[i]?`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Construir aquí"><span class="hole">+</span></button>`:`<button class="plot" style="${st}" data-a="locked" data-v="${PLOTLV[i]}"><span class="hole no">Nivel ${PLOTLV[i]}</span></button>`;
- if(p.k==='g'){const rdy=p.end&&p.end<=now();return`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Granja">${building('granja',rdy,!!p.end)}${p.end?(rdy?'':lab(p.end)):'<span class="tag">Granja</span>'}</button>${rdy?`<button class="coin" style="${pos(x+40,y-50)}" data-a="crop" data-v="${i}" aria-label="Recoger comida">${ic('food')}</button>`:''}`}
+ if(!p)return S.lv>=PLOTLV[i]?`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Construir aquí"><span class="hole">+</span></button>`:`<button class="plot" style="${st}" data-a="locked" data-v="${PLOTLV[i]}"><span class="hole no">${ic('lock')}Nivel ${PLOTLV[i]}</span></button>`;
+ if(p.k==='g'){const rdy=p.end&&p.end<=now();return`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Granja">${building('granja',rdy,!!p.end)}${p.end?(rdy?'':lab(p.end)):'<span class="tag">Granja</span>'}</button>${rdy?`<button class="coin" style="${pos(x+42,y-48)}" data-a="crop" data-v="${i}" aria-label="Recoger comida">${ic('food')}</button>`:''}`}
  const ms=inHab(i),g=habGold(i),max=HAB[p.l].max;
- return`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Hábitat de ${EL[p.el].n}">${building(p.el)}${ms.slice(0,3).map((m,k)=>monster(m.sp,stage(m.l)).replace('class="mon "',`class="mon" style="left:${ms.length===1?19:ms.length===2?-4+k*42:[-10,20,48][k]}%;bottom:${k===1&&ms.length>2?-8:2}%"`)).join('')}</button>${g>=Math.min(40,max)?`<button class="coin ${g>=max?'full':''}" style="${pos(x+40,y-50)}" data-a="gold" data-v="${i}" aria-label="Recoger oro">${ic('gold')}</button>`:''}`;
+ return`<button class="plot" style="${st}" data-a="plot" data-v="${i}" aria-label="Hábitat de ${EL[p.el].n}">${building(p.el)}${ms.slice(0,3).map((m,k)=>monster(m.sp,stage(m.l)).replace('class="mon "',`class="mon" style="left:${ms.length===1?19:ms.length===2?-4+k*42:[-10,20,48][k]}%;bottom:${k===1&&ms.length>2?-8:2}%"`)).join('')}</button>${g>=Math.min(40,max)?`<button class="coin ${g>=max?'full':''}" style="${pos(x+42,y-48)}" data-a="gold" data-v="${i}" aria-label="Recoger oro">${ic('gold')}</button>`:''}`;
 }
 const V={
  isla(){
-  const op=QUESTS.map((q,i)=>i).filter(i=>!S.q[i]),qi=op.find(i=>qv(QUESTS[i])>=QUESTS[i].n)??op[0],q=QUESTS[qi],ok=q&&qv(q)>=q.n,n=S.nest,rn=n&&n.end<=now(),e=[...S.eggs].sort((a,b)=>a.end-b.end)[0],re=e&&e.end<=now();
-  const any=S.plots.some((p,i)=>p?.k==='h'&&habGold(i)>=40||p?.end<=now());
-  return`${q?`<button id="goal" class="${ok?'ok':''}" data-a="${ok?'claim':'tab'}" data-v="${ok?qi:q.go}">${ic(ok?'star':'misiones')}<span>${ok?'¡Misión cumplida! Recoge el premio':q.t}</span><b class="num">${Math.min(q.n,qv(q))}/${q.n}</b></button>`:''}
-<div id="isle">${SCENE}<button class="plot" style="${pos(125,182)}" data-a="nest" aria-label="Nido de cría">${building('nido')}${n?(rn?'<span class="tag">¡Huevo listo!</span>':lab(n.end)):'<span class="tag">Nido</span>'}</button>
-<button class="plot" style="${pos(275,182)}" data-a="eggs" aria-label="Incubadora">${building('incubadora')}${e?egg(e.sp):''}${e?(re?'<span class="tag">¡A punto de nacer!</span>':lab(e.end)):'<span class="tag">Incubadora</span>'}</button>
-${S.plots.map(plotHtml).join('')}</div>${any?'<button id="all" class="btn" data-a="all">Recoger todo</button>':''}`},
+  const n=S.nest,rn=n&&n.end<=now(),e=[...S.eggs].sort((a,b)=>a.end-b.end)[0],re=e&&e.end<=now();
+  return`<div id="isle">${SCENE}${DRIFT}${DRIFT}<span class="isn num" style="left:250px">Isla Pradera</span><span class="isn num" style="left:722px">Isla Coral</span><span class="isn num" style="left:1180px">Isla Cristal</span><button class="plot" style="${pos(104,158)}" data-a="nest" aria-label="Nido de cría">${building('nido')}${n?(rn?'<span class="tag">¡Huevo listo!</span>':lab(n.end)):'<span class="tag">Nido</span>'}</button>
+<button class="plot" style="${pos(250,150)}" data-a="eggs" aria-label="Incubadora">${building('incubadora')}${e?egg(e.sp):''}${e?(re?'<span class="tag">¡A punto de nacer!</span>':lab(e.end)):'<span class="tag">Incubadora</span>'}</button>
+${S.plots.map(plotHtml).join('')}</div>`},
  monstruos(){
   const mine=[...S.mon].sort((a,b)=>b.l-a.l||a.sp-b.sp);
-  return`<div class="pg" id="list"><h2>${sub==='mios'?'Tus monstruos':'Libro de especies'}</h2><div class="seg"><button data-a="sub" data-v="mios" aria-pressed="${sub==='mios'}">Míos (${S.mon.length})</button><button data-a="sub" data-v="libro" aria-pressed="${sub==='libro'}">Libro (${Object.keys(S.seen).length} de ${SP.length})</button></div><div class="grid">${sub==='mios'?mine.map(m=>mcard(m,'mon')).join(''):SP.map(s=>S.seen[s.id]?`<button class="card r${s.r}" data-a="sp" data-v="${s.id}">${monster(s.id,3)}${s.e.map(e=>elb(e)).join('')}<b>${s.n}</b><small>${RAR[s.r].n}</small></button>`:`<button class="card un r${s.r}" data-a="sp" data-v="${s.id}">${monster(s.id,3)}${s.e.map(e=>elb(e)).join('')}<b>???</b><small>${RAR[s.r].n}</small></button>`).join('')}</div></div>`},
+  return`<div class="pg" id="list"><div class="seg"><button data-a="sub" data-v="mios" aria-pressed="${sub==='mios'}">Míos (${S.mon.length})</button><button data-a="sub" data-v="libro" aria-pressed="${sub==='libro'}">Libro (${Object.keys(S.seen).length} de ${SP.length})</button></div><div class="grid">${sub==='mios'?mine.map(m=>mcard(m,'mon')).join(''):SP.map(s=>S.seen[s.id]?`<button class="card r${s.r}" data-a="sp" data-v="${s.id}">${monster(s.id,3)}${s.e.map(e=>elb(e)).join('')}<b>${s.n}</b><small>${RAR[s.r].n}</small></button>`:`<button class="card un r${s.r}" data-a="sp" data-v="${s.id}">${monster(s.id,3)}${s.e.map(e=>elb(e)).join('')}<b>???</b><small>${RAR[s.r].n}</small></button>`).join('')}</div></div>`},
  batalla(){
-  const cur=wins(),X=[50,24,40,72,60,28,34,64],Y=[540,484,418,372,300,262,186,112];
-  return`<div class="pg" style="padding-bottom:14px"><div class="li" style="margin:0">${ic('batalla')}<div><h3>Torre infinita</h3><p>${cur>=8?`Piso ${S.tower+1}. Cada piso es más duro.`:'Se abre al vencer al jefe de Playa Coral.'}</p></div><button class="btn" data-a="pre" data-v="t" ${cur>=8?'':'disabled'}>Subir</button></div></div>`+WORLD.map((W,w)=>{const open=cur>=w*NODES;return`<section class="world ${open?'':'no'}">${arena(w)}<svg class="path" viewBox="0 0 100 600" preserveAspectRatio="none"><polyline points="${X.map((x,k)=>x+','+Y[k]).join(' ')}" fill="none" stroke="#5a3408" stroke-width="16" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${X.map((x,k)=>x+','+Y[k]).join(' ')}" fill="none" stroke="#ffe9a0" stroke-width="8" vector-effect="non-scaling-stroke" stroke-dasharray="2 14" stroke-linecap="round"/></svg><h2>${W.n}</h2>${X.map((x,k)=>{const i=w*NODES+k,s=S.stars[i],o=i<=cur,boss=k===NODES-1;return`<button class="node ${boss?'boss':''} ${o?'':'no'} ${i===cur?'now':''}" id="${i===cur?'cur':''}" style="left:${x}%;top:${Y[k]}px" data-a="pre" data-v="${i}" aria-label="Combate ${i+1}">${boss?monster(W.boss,3):o?i+1:ic('lock')}${s?`<span class="ss">${[1,2,3].map(z=>ic(z<=s?'star':'star0')).join('')}</span>`:''}</button>`}).join('')}</section>`}).join('')},
+  const cur=wins(),X=[70,165,262,360,455,548,640,730],Y=[250,180,262,190,268,184,256,176],L=X.map((x,k)=>x+','+Y[k]).join(' ');
+  return`<div id="map"><section class="tower">${TOWER}<h2>Torre infinita</h2><p>${cur>=8?`Piso ${S.tower+1}. Cada piso es más duro.`:'Se abre al vencer al jefe de Playa Coral.'}</p><button class="btn" data-a="pre" data-v="t" ${cur>=8?'':'disabled'}>Subir</button></section>`+WORLD.map((W,w)=>`<section class="world ${cur>=w*NODES?'':'no'}">${arena(w)}<svg class="path" viewBox="0 0 800 333" preserveAspectRatio="none"><polyline points="${L}" fill="none" stroke="#5a3408" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${L}" fill="none" stroke="#ffe9a0" stroke-width="8" stroke-dasharray="2 14" stroke-linecap="round"/></svg><h2>${W.n}</h2>${X.map((x,k)=>{const i=w*NODES+k,s=S.stars[i],o=i<=cur,boss=k===NODES-1;return`<button class="node ${boss?'boss':''} ${o?'':'no'} ${i===cur?'now':''}" id="${i===cur?'cur':''}" style="left:${x}px;top:${Y[k]}px" data-a="pre" data-v="${i}" aria-label="Combate ${i+1}">${boss?monster(W.boss,3):o?i+1:ic('lock')}${s?`<span class="ss">${[1,2,3].map(z=>ic(z<=s?'star':'star0')).join('')}</span>`:''}</button>`}).join('')}</section>`).join('')+'</div>'},
  tienda(){
   return`<div class="pg"><h2>Huevos</h2><p>Van a la incubadora (${S.eggs.length} de 4 huecos).</p><div class="grid">${ELS.map((e,i)=>`<button class="card" data-a="buy" data-v="${i}">${egg(i)}${elb(e)}<b>${S.seen[i]?SP[i].n:'Huevo de '+EL[e].n}</b><small>${price('gold',EGGP[i])}</small></button>`).join('')}<button class="card" data-a="buyx" data-v="2">${egg(33)}<b>Huevo épico</b><small>${price('gem',40)}</small></button><button class="card" data-a="buyx" data-v="3">${egg(36)}<b>Huevo legendario</b><small>${price('gem',150)}</small></button></div>
-<h2 style="margin-top:24px">Cambio</h2><p>Las gemas se ganan jugando: aquí no se paga con dinero real.</p>${[['gold',5,800],['food',5,500],['gold',20,5000],['food',20,3000]].map(([k,g,n])=>`<div class="li"><div><h3>${price(k,n)}</h3><p>${k==='gold'?'Oro':'Comida'}</p></div><button class="btn b" data-a="swap" data-v="${k},${g},${n}">${price('gem',g)}</button></div>`).join('')}</div>`},
+<h2 style="margin-top:20px">Cambio</h2><p>Las gemas se ganan jugando: aquí no se paga con dinero real.</p><div class="duo">${[['gold',5,800],['food',5,500],['gold',20,5000],['food',20,3000]].map(([k,g,n])=>`<div class="li"><div><h3>${price(k,n)}</h3><p>${k==='gold'?'Oro':'Comida'}</p></div><button class="btn b" data-a="swap" data-v="${k},${g},${n}">${price('gem',g)}</button></div>`).join('')}</div></div>`},
  misiones(){
   const d=DAY[dayN()],got=S.day===today();
   const L=QUESTS.map((q,i)=>({q,i,ok:qv(q)>=q.n})).filter(x=>!S.q[x.i]).sort((a,b)=>b.ok-a.ok).slice(0,6);
   return`<div class="pg"><h2>Regalo diario</h2><p>Día ${got?((S.streak-1)%7)+1:dayN()+1} de 7. Vuelve cada día para no romper la racha.</p><div class="li"><div><h3>${got?'Vuelve mañana':`${price('gold',d[0])} ${price('food',d[1])} ${price('gem',d[2])}`}</h3></div><button class="btn" data-a="daily" ${got?'disabled':''}>${got?'Recogido':'Recoger'}</button></div>
-<h2 style="margin:22px 0 12px">Misiones</h2>${L.map(({q,i,ok})=>`<div class="li"><div><h3>${q.t}</h3><p class="row" style="margin:4px 0">${q.g?price('gold',q.g):''}${q.f?price('food',q.f):''}${q.x?price('gem',q.x):''}</p><div class="bar"><i style="width:${Math.min(100,qv(q)/q.n*100)}%"></i></div></div><button class="btn ${ok?'':'w'}" data-a="${ok?'claim':'tab'}" data-v="${ok?i:q.go}">${ok?'Recoger':'Ir'}</button></div>`).join('')||'<p style="color:#fff">Has cumplido todas las misiones. ¡Leyenda de la isla!</p>'}
-<button class="btn r" data-a="reset" style="margin-top:20px">Empezar de cero</button></div>`}
+<h2 style="margin:16px 0 10px">Misiones</h2><div class="duo">${L.map(({q,i,ok})=>`<div class="li"><div><h3>${q.t}</h3><p class="row" style="margin:4px 0">${q.g?price('gold',q.g):''}${q.f?price('food',q.f):''}${q.x?price('gem',q.x):''}</p><div class="bar"><i style="width:${Math.min(100,qv(q)/q.n*100)}%"></i></div></div><button class="btn ${ok?'':'w'}" data-a="${ok?'claim':'tab'}" data-v="${ok?i:q.go}">${ok?'Recoger':'Ir'}</button></div>`).join('')||'<p style="color:#fff">Has cumplido todas las misiones. ¡Leyenda de la isla!</p>'}</div></div>`}
 };
 const mcard=(m,a,c='')=>`<button class="card r${SP[m.sp].r} ${c}" data-a="${a}" data-v="${m.id}">${monster(m.sp,stage(m.l))}${SP[m.sp].e.map(e=>elb(e)).join('')}<span class="lvl num">${m.l}</span><b>${SP[m.sp].n}</b></button>`;
-function render(){hud();const m=$('main'),y=m.scrollTop;m.innerHTML=V[tab]();m.scrollTop=y;if(sheetFn)drawSheet()}
-const go=t=>{tab=t;close();render();$('main').scrollTop=0;if(t==='batalla')$('cur')?.scrollIntoView({block:'center'})};
+function render(){hud();const m=$('main'),y=m.scrollTop,x=m.scrollLeft;m.className=tab==='isla'||tab==='batalla'?'h':'';m.innerHTML=V[tab]();m.scrollTop=y;m.scrollLeft=x;if(sheetFn)drawSheet()}
+const toCur=()=>{const c=$('cur'),m=$('main');if(c)m.scrollLeft=c.offsetParent.offsetLeft+c.offsetLeft-m.clientWidth/2};
+const go=t=>{tab=t;close();render();$('main').scrollTop=$('main').scrollLeft=0;if(t==='batalla')toCur()};
 
 /* ---------- Hojas ---------- */
 const head=(t,s='')=>`<div class="hd"><div><h2>${t}</h2>${s?`<p>${s}</p>`:''}</div><button class="x" data-a="close" aria-label="Cerrar">✕</button></div>`;
@@ -122,6 +129,7 @@ const shNest=()=>{const n=S.nest;if(n){const A=mon(n.a),r=n.end<=now();return he
  const ok=S.mon.filter(m=>m.l>=4).sort((a,b)=>b.l-a.l);pair=pair.filter(mon);const[a,b]=pair.map(mon);
  return head('Nido de cría','Elige dos monstruos de nivel 4 o más.')+(a&&b?`<div><h3>Pueden nacer</h3><div class="row" style="gap:6px;margin-top:6px">${offspring(a.sp,b.sp).map(([s,p])=>`<span class="card r${SP[s].r} ${S.seen[s]?'':'un'}" style="width:74px;padding:2px">${monster(s,1)}<small>${Math.round(p*100)||1} %</small></span>`).join('')}</div></div><div class="row"><button class="btn" data-a="breed">Criar</button></div>`:'')+
  (ok.length>=2?`<div class="grid">${ok.map(m=>mcard(m,'pair',pair.includes(m.id)?'sel':'')).join('')}</div>`:`<div class="li"><div><h3>Aún no hay pareja</h3><p>Tienes ${ok.length} de los 2 monstruos de nivel 4 que hacen falta. Dales comida para subirlos.</p></div><button class="btn" data-a="tab" data-v="monstruos">Ir</button></div>`)};
+const shSet=()=>head('Ajustes')+`<h3>Color de los menús</h3><div class="pal">${PAL.map(([k,n])=>`<button data-pal="${k}" data-a="pal" data-v="${k}" aria-pressed="${S.pal===k}"><i></i>${n}</button>`).join('')}</div><div class="row"><button class="btn w" data-a="snd">${ic(S.snd?'snd':'mute')} Sonido: ${S.snd?'sí':'no'}</button><button class="btn r" data-a="reset">Empezar de cero</button></div>`;
 const shEggs=()=>head('Incubadora',`${S.eggs.length} de 4 huecos ocupados.`)+(S.eggs.map((e,k)=>{const r=e.end<=now(),h=freeHab(e.sp),els=SP[e.sp].e;return`<div class="li">${egg(e.sp)}<div><h3>Huevo ${RAR[SP[e.sp].r].n.toLowerCase()}</h3><p>${r?(h<0?`Necesita sitio en un hábitat de ${els.map(x=>EL[x].n).join(' o ')}`:'¡Se mueve!'):`Quedan <span data-end="${e.end}">${dur(e.end-now())}</span>`}</p><div class="row" style="margin-top:6px">${r?`${h<0?'':`<button class="btn" data-a="hatch" data-v="${k}">Abrir</button>`}<button class="btn w" data-a="sellegg" data-v="${k}">Vender ${price('gold',[60,200,500,2000][SP[e.sp].r])}</button>`:speed(`fastegg" data-v="${k}`,e.end)}</div></div></div>`}).join('')||`<div class="li"><div><h3>No hay huevos</h3><p>Compra uno en la tienda o cría una pareja en el nido.</p></div><button class="btn" data-a="tab" data-v="tienda">Tienda</button></div>`);
 const mvrow=m=>`<div class="mv">${elb(m.e)}<div><b>${m.n}</b>${m.t}</div><span class="num">${m.c?m.c+' en.':'Gratis'}</span></div>`;
 const hero=(sp,st)=>{const s=SP[sp];return`<div class="hero" style="background:linear-gradient(${EL[s.e[0]].l},${EL[s.e[1]||s.e[0]].c})">${monster(sp,st)}<div class="els">${s.e.map(e=>elb(e,1)).join('')}</div><span class="rr num" style="background:${RAR[s.r].c}">${RAR[s.r].n}</span></div>`};
@@ -129,26 +137,26 @@ const bars=s=>`<div class="st">${[['Vida',s.hp,s.hp/22],['Ataque',s.at,s.at/3.6]
 let moving=0;
 const shMon=id=>()=>{const m=mon(id);if(!m)return'';const s=SP[m.sp],c=foodFor(m.l),nx=m.l<7?7:m.l<15?15:0;
  if(moving===id){const L=S.plots.map((p,i)=>i).filter(i=>i!==m.h&&fits(m.sp,i));return head('Trasladar a '+s.n)+(L.map(i=>`<div class="li">${building(S.plots[i].el)}<div><h3>${EL[S.plots[i].el].n}</h3><p>${inHab(i).length} de ${HAB[S.plots[i].l].cap} plazas</p></div><button class="btn" data-a="moveto" data-v="${id},${i}">Mover</button></div>`).join('')||'<p>No hay otro hábitat compatible con sitio libre.</p>')}
- return head(s.n,`Nivel ${m.l}. ${ROL[s.rol].n}. ${nx?`Evoluciona al nivel ${nx}.`:'Forma final.'}`)+hero(m.sp,stage(m.l))+(m.l<MAXL?`<div class="row"><button class="btn" data-a="feed" data-v="${id}" ${S.food<c?'disabled':''}>Subir nivel ${price('food',c)}</button><button class="btn w" data-a="feedmax" data-v="${id}" ${S.food<c?'disabled':''}>Al máximo</button></div>${S.food<c?`<p>Te falta comida: tienes ${fmt(S.food)}. Cultiva en la granja o gana combates.</p>`:''}`:'<h3>Nivel máximo</h3>')+bars(stats(m.sp,m.l))+`<p>${s.txt}</p><div>${moves(m.sp).map(mvrow).join('')}</div><div class="row"><button class="btn w" data-a="move" data-v="${id}">Trasladar</button><button class="btn r" data-a="sell" data-v="${id}">${selling===id?'¿Seguro? Vender':'Vender'} ${price('gold',sellP(m))}</button></div>`};
+ return head(s.n,`Nivel ${m.l}. ${ROL[s.rol].n}. ${nx?`Evoluciona al nivel ${nx}.`:'Forma final.'}`)+`<div class="two"><div>${hero(m.sp,stage(m.l))}<p>${s.txt}</p></div><div>`+(m.l<MAXL?`<div class="row"><button class="btn" data-a="feed" data-v="${id}" ${S.food<c?'disabled':''}>Subir nivel ${price('food',c)}</button><button class="btn w" data-a="feedmax" data-v="${id}" ${S.food<c?'disabled':''}>Al máximo</button></div>${S.food<c?`<p>Te falta comida: tienes ${fmt(S.food)}. Cultiva en la granja o gana combates.</p>`:''}`:'<h3>Nivel máximo</h3>')+bars(stats(m.sp,m.l))+`<div>${moves(m.sp).map(mvrow).join('')}</div><div class="row"><button class="btn w" data-a="move" data-v="${id}">Trasladar</button><button class="btn r" data-a="sell" data-v="${id}">${selling===id?'¿Seguro? Vender':'Vender'} ${price('gold',sellP(m))}</button></div></div></div>`};
 let selling=0;const sellP=m=>Math.round([50,150,400,1500][SP[m.sp].r]*(1+m.l*.3));
-const shSp=i=>()=>{const s=SP[i],k=S.seen[i];return head(k?s.n:'Especie sin descubrir',`${s.e.map(e=>EL[e].n).join(' y ')}. ${RAR[s.r].n}.`)+(k?`<div class="hero" style="background:${EL[s.e[0]].l};grid-template-columns:repeat(3,1fr);align-items:end">${[1,2,3].map(z=>monster(i,z).replace('class="mon "','class="mon" style="width:100%"')).join('')}</div><p>${s.txt} Evoluciona a los niveles 7 y 15.</p>${bars(stats(i,20))}<p>Valores al nivel 20.</p><div>${moves(i).map(mvrow).join('')}</div>`:`<p>${s.r===3?'Se consigue al cruzar dos híbridos que sumen cuatro elementos distintos, incluidos los suyos, o en el huevo legendario.':s.e.length>1?`Cruza un monstruo de ${EL[s.e[0]].n} con uno de ${EL[s.e[1]].n}.`:'Compra su huevo en la tienda.'}</p>`)};
+const shSp=i=>()=>{const s=SP[i],k=S.seen[i];return head(k?s.n:'Especie sin descubrir',`${s.e.map(e=>EL[e].n).join(' y ')}. ${RAR[s.r].n}.`)+(k?`<div class="hero" style="background:${EL[s.e[0]].l};grid-template-columns:repeat(3,1fr);align-items:end">${[1,2,3].map(z=>monster(i,z).replace('class="mon "','class="mon" style="width:100%"')).join('')}</div><p>${s.txt} Evoluciona a los niveles 7 y 15.</p>${bars(stats(i,20))}<p>Valores al nivel 20.</p><div class="duo" style="gap:0 10px">${moves(i).map(mvrow).join('')}</div>`:`<p>${s.r===3?'Se consigue al cruzar dos híbridos que sumen cuatro elementos distintos, incluidos los suyos, o en el huevo legendario.':s.e.length>1?`Cruza un monstruo de ${EL[s.e[0]].n} con uno de ${EL[s.e[1]].n}.`:'Compra su huevo en la tienda.'}</p>`)};
 const teamOk=()=>{S.team=S.team.filter(mon);if(!S.team.length)S.team=[...S.mon].sort((a,b)=>b.l-a.l).slice(0,3).map(m=>m.id);return S.team};
 const shPre=(i,tw)=>()=>{const f=foes(i,tw),z=prize(i,tw||!S.stars[i],tw),t=teamOk();return head(tw?`Torre, piso ${i}`:`${WORLD[i/NODES|0].n}, combate ${i%NODES+1}`)+
- `<h3>Rivales</h3><div class="grid" style="grid-template-columns:repeat(3,1fr)">${f.map(x=>`<div class="card r${SP[x.sp].r}">${monster(x.sp,stage(x.l))}${SP[x.sp].e.map(e=>elb(e)).join('')}<span class="lvl num">${x.l}</span><b>${SP[x.sp].n}</b>${x.boss?'<small>Jefe</small>':''}</div>`).join('')}</div>
+ `<div class="two eq"><div><h3>Rivales</h3><div class="grid" style="grid-template-columns:repeat(3,1fr)">${f.map(x=>`<div class="card r${SP[x.sp].r}">${monster(x.sp,stage(x.l))}${SP[x.sp].e.map(e=>elb(e)).join('')}<span class="lvl num">${x.l}</span><b>${SP[x.sp].n}</b>${x.boss?'<small>Jefe</small>':''}</div>`).join('')}</div>
 <div class="row num" style="font-size:18px">Premio: ${price('gold',z.gold)}${price('food',z.food)}${z.gems?price('gem',z.gems):''}${!tw&&i%NODES===7&&!S.stars[i]?' y un huevo':''}</div>
-<div class="row"><button class="btn y" data-a="fight" data-v="${i},${tw?1:0}">${ic('batalla')} Luchar</button></div><h3>Tu equipo (${t.length} de 3)</h3><div class="grid">${[...S.mon].sort((a,b)=>b.l-a.l).map(m=>mcard(m,'team',t.includes(m.id)?'sel':'')).join('')}</div>
+<div class="row"><button class="btn y" data-a="fight" data-v="${i},${tw?1:0}">${ic('batalla')} Luchar</button></div></div><div><h3>Tu equipo (${t.length} de 3)</h3><div class="grid">${[...S.mon].sort((a,b)=>b.l-a.l).map(m=>mcard(m,'team',t.includes(m.id)?'sel':'')).join('')}</div></div></div>
 <details><summary class="num" style="min-height:44px;padding-top:10px">Qué elemento gana a cuál</summary>${ELS.map(e=>`<div class="row" style="margin-top:6px">${elb(e,1)} gana a ${EL[e].gana.map(x=>elb(x,1)).join('')}</div>`).join('')}</details>`};
 
 /* ---------- Momentos a pantalla completa ---------- */
 let bigNext=null;
-function big(html,btn='Seguir',cls=''){return new Promise(r=>{$('big').className=cls;$('big').innerHTML=html+`<button class="btn" data-a="big">${btn}</button>`;$('big').hidden=false;$('big').querySelector('button').focus();bigNext=()=>{$('big').hidden=true;r()}})}
+function big(img,html,btn='Seguir',cls=''){return new Promise(r=>{$('big').className=cls;$('big').innerHTML=`<div>${img}</div><div class="tx">${html}<button class="btn" data-a="big">${btn}</button></div>`;$('big').hidden=false;$('big').querySelector('button').focus({preventScroll:true});bigNext=()=>{$('big').hidden=true;r()}})}
 const addEgg=(sp,force)=>{if(!force&&S.eggs.length>=4)return no('La incubadora está llena');S.eggs.push({sp,end:now()+hatchS(sp)*1000});return true};
 function levelUp(m){m.l++;giveXp(m.l)}
 
 /* ---------- Acciones ---------- */
 const A={
  tab:v=>go(v),sub:v=>{sub=v;render();$('main').scrollTop=0},close:()=>{moving=selling=0;close()},big:()=>bigNext?.(),
- snd:()=>{S.snd^=1;snd('tap')},locked:v=>no(`Este terreno se abre en el nivel de criador ${v}`),
+ snd:()=>{S.snd^=1;snd('tap')},pal:v=>{S.pal=v},ajustes:()=>open(shSet),locked:v=>no(`Este terreno se abre en el nivel de criador ${v}`),
  plot:v=>{const p=S.plots[v];open(!p?shBuild(+v):p.k==='g'?shFarm(+v):shHab(+v))},nest:()=>{pair=[];open(shNest)},eggs:()=>open(shEggs),
  gold:(v,q)=>{settle(v);const p=S.plots[v],g=Math.floor(p.g);S.gold+=g;p.g=0;if(!q){snd('coin');toast(`+${fmt(g)} de oro`)}return g},
  crop:(v,q)=>{const p=S.plots[v];if(!(p.end<=now()))return 0;const f=Math.round(CROPS[p.c].f*FARM[p.l].m);S.food+=f;p.end=0;count('crop');giveXp(3+p.c*6);if(!q){snd('coin');toast(`+${fmt(f)} de comida`)}return f},
@@ -165,11 +173,11 @@ const A={
  lay:()=>{if(S.nest&&addEgg(S.nest.sp)){S.nest=null;snd('up');open(shEggs)}},
  fastegg:v=>{const e=S.eggs[v];if(e?.end>now()&&pay('gems',gemsFor(e.end-now())))e.end=now()},
  sellegg:v=>{const e=S.eggs.splice(v,1)[0];S.gold+=[60,200,500,2000][SP[e.sp].r];snd('coin')},
- hatch:v=>{const e=S.eggs[v],h=e&&freeHab(e.sp);if(!e||h<0)return;S.eggs.splice(v,1);settle(h);const m={id:S.nid++,sp:e.sp,l:1,h},nw=!S.seen[e.sp],s=SP[e.sp];S.mon.push(m);if(S.team.length<3)S.team.push(m.id);see(e.sp);count('hatch');giveXp(15+s.r*15);close();snd('win');big(`<h2>${nw?'¡Especie nueva!':'¡Ha nacido!'}</h2>${monster(e.sp,1)}<h2>${s.n}</h2><div class="row">${s.e.map(x=>elb(x,1)).join('')}</div><p>${s.txt}</p>`,'¡Hola!')},
+ hatch:v=>{const e=S.eggs[v],h=e&&freeHab(e.sp);if(!e||h<0)return;S.eggs.splice(v,1);settle(h);const m={id:S.nid++,sp:e.sp,l:1,h},nw=!S.seen[e.sp],s=SP[e.sp];S.mon.push(m);if(S.team.length<3)S.team.push(m.id);see(e.sp);count('hatch');giveXp(15+s.r*15);close();snd('win');big(monster(e.sp,1),`<h2>${nw?'¡Especie nueva!':'¡Ha nacido!'}</h2><h2>${s.n}</h2><div class="row">${s.e.map(x=>elb(x,1)).join('')}</div><p>${s.txt}</p>`,'¡Hola!')},
  mon:v=>{moving=selling=0;open(shMon(+v))},sp:v=>open(shSp(+v)),
  feed:(v,q)=>{const m=mon(+v),c=foodFor(m.l);if(m.l>=MAXL||S.food<c)return;settle(m.h);S.food-=c;const a=stage(m.l);levelUp(m);if(!q)snd('up');if(stage(m.l)>a)A.evo(m)},
  feedmax:v=>{const m=mon(+v),a=stage(m.l);if(S.food>=foodFor(m.l))snd('up');while(m.l<MAXL&&S.food>=foodFor(m.l)&&stage(m.l)===a)A.feed(v,1)},
- evo:m=>big(`<h2>¡Evolución!</h2>${monster(m.sp,stage(m.l))}<h2>${SP[m.sp].n}</h2><p>${stage(m.l)===3?'Ha alcanzado su forma final.':'Ya no es una cría.'} Ahora es más fuerte.</p>`,'¡Genial!'),
+ evo:m=>big(monster(m.sp,stage(m.l)),`<h2>¡Evolución!</h2><h2>${SP[m.sp].n}</h2><p>${stage(m.l)===3?'Ha alcanzado su forma final.':'Ya no es una cría.'} Ahora es más fuerte.</p>`,'¡Genial!'),
  move:v=>{moving=+v},moveto:v=>{const[m,i]=v.split(',').map(Number),x=mon(m);if(!fits(x.sp,i))return;settle(x.h);settle(i);x.h=i;moving=0;snd('tap')},
  sell:v=>{v=+v;if(S.mon.length<=3)return no('Necesitas al menos 3 monstruos');if(selling!==v){selling=v;return}const m=mon(v);settle(m.h);S.gold+=sellP(m);S.mon=S.mon.filter(x=>x!==m);selling=0;teamOk();snd('coin');close()},
  buy:v=>{v=+v;if(S.eggs.length>=4)return no('La incubadora está llena');if(pay('gold',EGGP[v])){addEgg(v);snd('coin');toast('Huevo en la incubadora de la isla')}},
@@ -196,7 +204,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&sheetFn)A.close()});
 let B=null;
 const wait=ms=>new Promise(r=>setTimeout(r,ms/(S.x2?2:1)));
 /* Tu equipo a la izquierda y los rivales a la derecha: [x, y] en % */
-const SPOT=n=>n===1?[[25,62]]:n===2?[[29,50],[20,72]]:[[32,40],[21,60],[31,80]];
+const SPOT=n=>n===1?[[27,50]]:n===2?[[34,53],[17,46]]:[[38,54],[24,38],[11,56]];
 const STN={dot:'Quemado',weak:'Débil',frag:'Frágil',stun:'Aturdido',shield:'Escudo'};
 function fbar(){$('fb').innerHTML=`<button class="btn w" data-a="flee">Huir</button><span></span><button class="btn ${B.auto?'y':'w'}" data-a="auto" aria-pressed="${!!B.auto}">Auto</button><button class="btn ${S.x2?'y':'w'}" data-a="x2" aria-pressed="${!!S.x2}">×2</button>`}
 function sync(){B.F.forEach((f,i)=>{const e=$('f'+i);e.querySelector('.hp i').style.width=f.hp/f.max*100+'%';const n=e.querySelector('.en i');if(n)n.style.width=f.en+'%';e.classList.toggle('ko',f.hp<=0);e.classList.toggle('turn',B.turn===f);e.classList.toggle('aim',!!B.choose&&B.aim===f);e.querySelector('.sts').innerHTML=Object.keys(f.st).map(k=>`<span>${STN[k]}</span>`).join('')})}
@@ -205,7 +213,7 @@ function cmd(){
  $('say').textContent=`Turno de ${SP[a.sp].n}. Energía: ${Math.round(a.en)}`;
  $('mvs').innerHTML=a.mv.map((m,i)=>{const k=m.k==='hit'?eff(m.e,B.aim.sp):1;return`<button data-a="use" data-v="${i}" style="background:${DARKEL[m.e]}" ${m.c>a.en?'disabled':''}>${ic(m.e)}<span>${m.n}</span><small>${m.k==='hit'?(k>1.1?'Muy eficaz':k<.9?'Poco eficaz':'Un rival'):m.k==='all'?'A todos':m.k==='heal'?'Curar':'Proteger'}${m.c?` · ${m.c} en.`:''}</small></button>`}).join('');sync();
 }
-const mid=f=>{const r=$('f'+B.F.indexOf(f)).querySelector('.mon').getBoundingClientRect(),o=$('ar').getBoundingClientRect();return[r.left-o.left+r.width/2,r.top-o.top+r.height*.55]};
+const mid=f=>{const e=$('f'+B.F.indexOf(f)),m=e.querySelector('.mw');return[e.offsetLeft,e.offsetTop-e.offsetHeight/2+m.offsetTop+m.offsetHeight*.55]};
 function pop(f,html,c='#fff'){const[x,y]=mid(f),d=document.createElement('div');d.className='pop num';d.style.cssText=`left:${x}px;top:${y-24}px;color:${c}`;d.innerHTML=html;$('ar').append(d);setTimeout(()=>d.remove(),950)}
 /* Partículas */
 let P=[],raf=0;
@@ -250,12 +258,28 @@ async function battle(i,tw){
   S.gold+=z.gold;S.food+=z.food;S.gems+=z.gems;count('win');let gift=null;
   if(tw)S.tower=i;else{if(first&&i%NODES===NODES-1){const r=[1,2,3,3][i/NODES|0],L=SP.filter(x=>x.r===r);gift=L[Math.random()*L.length|0].id;addEgg(gift,true)}S.stars[i]=Math.max(S.stars[i]||0,s)}
   B=null;$('fight').hidden=true;save();render();snd('win');
-  await big(`<h2>¡Victoria!</h2><div class="ss">${[1,2,3].map(k=>ic(k<=s?'star':'star0')).join('')}</div>${monster(me.find(f=>f.hp>0).sp,stage(me.find(f=>f.hp>0).l))}<div class="pz num">${price('gold',z.gold)}${price('food',z.food)}${z.gems?price('gem',z.gems):''}</div>`,'Recoger');
-  if(gift!=null)await big(`<h2>¡Premio del jefe!</h2>${egg(gift)}<p>Un huevo ${RAR[SP[gift].r].n.toLowerCase()} te espera en la incubadora.</p>`);
+  await big(monster(me.find(f=>f.hp>0).sp,stage(me.find(f=>f.hp>0).l)),`<h2>¡Victoria!</h2><div class="ss">${[1,2,3].map(k=>ic(k<=s?'star':'star0')).join('')}</div><div class="pz num">${price('gold',z.gold)}${price('food',z.food)}${z.gems?price('gem',z.gems):''}</div>`,'Recoger');
+  if(gift!=null)await big(egg(gift),`<h2>¡Premio del jefe!</h2><p>Un huevo ${RAR[SP[gift].r].n.toLowerCase()} te espera en la incubadora.</p>`);
   giveXp(z.xp);
- }else{B=null;$('fight').hidden=true;render();if(res==='lose'){snd('lose');await big(`<h2>Derrota</h2>${monster(me[0].sp,stage(me[0].l))}<p>Sube de nivel a tu equipo o elige elementos que ganen a los del rival.</p>`,'Volver','lose')}}
- save();render();if(tab==='batalla')$('cur')?.scrollIntoView({block:'center'});
+ }else{B=null;$('fight').hidden=true;render();if(res==='lose'){snd('lose');await big(monster(me[0].sp,stage(me[0].l)),`<h2>Derrota</h2><p>Sube de nivel a tu equipo o elige elementos que ganen a los del rival.</p>`,'Volver','lose')}}
+ save();render();if(tab==='batalla')toCur();
 }
+
+/* ---------- Pantalla apaisada ---------- */
+let K=1,ROT=false;
+function fit(){const b=$('box'),w=b.clientWidth,h=b.clientHeight,rot=h>w&&w<600&&matchMedia('(pointer:coarse)').matches,W=rot?h:w,H=rot?w:h,r=Math.min(2.3,Math.max(1.75,W/H));
+ ROT=rot;K=Math.min(H/390,W/(390*r));$('app').style.cssText=`width:${390*r}px;transform:translate(-50%,-50%) ${rot?'rotate(90deg) ':''}scale(${K})`}
+addEventListener('resize',fit);fit();
+/* Con el juego girado por CSS el navegador no desplaza bien con el dedo: se hace aquí, con inercia */
+{let t=null,vx=0,vy=0,id=0;const A0=$('app'),glide=()=>{if(!t||Math.hypot(vx,vy)<.3)return;t.el.scrollLeft-=vx;t.el.scrollTop-=vy;vx*=.94;vy*=.94;id=requestAnimationFrame(glide)};
+ A0.addEventListener('touchstart',e=>{cancelAnimationFrame(id);const el=ROT&&e.touches.length===1&&e.target.closest('#sheet,#main');t=el?{el,x:e.touches[0].clientX,y:e.touches[0].clientY,on:0}:null;vx=vy=0},{passive:true});
+ A0.addEventListener('touchmove',e=>{if(!t){if(ROT&&e.cancelable)e.preventDefault();return}const p=e.touches[0],dx=(p.clientY-t.y)/K,dy=-(p.clientX-t.x)/K;if(!t.on&&Math.hypot(dx,dy)<7)return;t.on=1;if(e.cancelable)e.preventDefault();t.x=p.clientX;t.y=p.clientY;t.el.scrollLeft-=dx;t.el.scrollTop-=dy;vx=vx*.4+dx*.6;vy=vy*.4+dy*.6},{passive:false});
+ A0.addEventListener('touchend',()=>{if(t?.on)glide()})}
+/* Con ratón: rueda y arrastre para moverse de lado */
+{const m=$('main');let d=null;m.addEventListener('wheel',e=>{if(m.className==='h'&&!e.deltaX){m.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+ m.addEventListener('pointerdown',e=>{d=e.pointerType==='mouse'&&m.className==='h'?{x:e.clientX,s:m.scrollLeft,mv:0}:null});
+ addEventListener('pointermove',e=>{if(!d)return;const v=e.clientX-d.x;if(Math.abs(v)>6)d.mv=1;if(d.mv)m.scrollLeft=d.s-v/K});
+ addEventListener('pointerup',()=>{const o=d;d=null;if(o?.mv){const st=e=>{e.stopPropagation();e.preventDefault()};addEventListener('click',st,{capture:true,once:true});setTimeout(()=>removeEventListener('click',st,true),50)}})}
 
 /* ---------- Reloj ---------- */
 let coins='';
